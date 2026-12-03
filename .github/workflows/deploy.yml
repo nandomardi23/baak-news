@@ -76,7 +76,7 @@ jobs:
             php artisan down --retry=60 --refresh=15 || true
             git pull origin main
             rm -rf vendor
-            composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-progress
+            composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-progress --ignore-platform-req=php
             rm -rf public/build/*
             php artisan migrate --force
 
