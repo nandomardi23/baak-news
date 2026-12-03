@@ -229,7 +229,7 @@ const getRowError = (index: number, subKey: string): string | undefined => {
                                 <ChevronsUpDown class="ml-2 h-4 w-4 shrink-0 opacity-50" />
                             </Button>
                         </PopoverTrigger>
-                        <PopoverContent class="w-[--reka-popover-trigger-width] p-0 z-[70]" align="start">
+                        <PopoverContent class="w-[--reka-popover-trigger-width] p-0 z-70" align="start">
                             <Command>
                                 <CommandInput placeholder="Ketik nama atau NIDN dosen..." />
                                 <CommandEmpty>Dosen tidak ditemukan.</CommandEmpty>

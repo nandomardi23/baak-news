@@ -24,13 +24,14 @@ class StudentYudisiumController extends Controller
     {
         $mahasiswa->loadMissing('programStudi');
 
+        /** @var MahasiswaYudisium|null $yudisium */
         $yudisium = $mahasiswa->latestYudisium()
             ->with(['tahunAkademik', 'processedBy', 'dosens.dosen'])
             ->first();
 
         $requirements = $this->yudisiumService->getRequirementsForMahasiswa($mahasiswa, $yudisium);
 
-        $checklists = $yudisium
+        $checklists = $yudisium instanceof MahasiswaYudisium
             ? $yudisium->checklists()->get()->keyBy('yudisium_requirement_id')
             : $mahasiswa->yudisiumChecklists()->get()->keyBy('yudisium_requirement_id');
 
@@ -89,6 +90,7 @@ class StudentYudisiumController extends Controller
     public function submitYudisium(Request $request, Mahasiswa $mahasiswa): RedirectResponse
     {
         $mahasiswa->loadMissing('programStudi');
+        /** @var MahasiswaYudisium|null $yudisium */
         $yudisium = $mahasiswa->latestYudisium()->first();
 
         $request->validate([
@@ -130,7 +132,7 @@ class StudentYudisiumController extends Controller
             ]);
         }
 
-        $existingChecklist = $yudisium
+        $existingChecklist = $yudisium instanceof MahasiswaYudisium
             ? $yudisium->checklists()->where('yudisium_requirement_id', $requirement->id)->first()
             : MahasiswaYudisiumChecklist::where('mahasiswa_id', $mahasiswa->id)
                 ->whereNull('mahasiswa_yudisium_id')

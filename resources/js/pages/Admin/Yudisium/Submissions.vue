@@ -665,7 +665,7 @@ const submitReject = async () => {
                                 <ChevronsUpDown class="ml-2 h-4 w-4 shrink-0 opacity-50" />
                             </Button>
                         </PopoverTrigger>
-                        <PopoverContent class="w-[--reka-popover-trigger-width] p-0 z-[70]" align="start">
+                        <PopoverContent class="w-[--reka-popover-trigger-width] p-0 z-70" align="start">
                             <div class="flex flex-col">
                                 <div class="flex items-center gap-2 border-b px-3 h-10">
                                     <Search class="w-4 h-4 text-slate-400 shrink-0" />

@@ -58,7 +58,7 @@ defineProps<{
                     <SelectTrigger class="w-full bg-white border-slate-200">
                         <SelectValue placeholder="Pilih Periode Akademik" />
                     </SelectTrigger>
-                    <SelectContent class="z-[70]">
+                    <SelectContent class="z-70">
                         <SelectItem
                             v-for="ta in tahunAkademikList"
                             :key="ta.id"
@@ -85,7 +85,7 @@ defineProps<{
                     <SelectTrigger class="w-full bg-white border-slate-200">
                         <SelectValue placeholder="Pilih Jenis Tugas Akhir" />
                     </SelectTrigger>
-                    <SelectContent class="z-[70]">
+                    <SelectContent class="z-70">
                         <SelectItem
                             v-for="jenis in jenisTugasAkhirOptions"
                             :key="jenis"
