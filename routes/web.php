@@ -47,6 +47,7 @@ Route::middleware(['verify.mahasiswa'])->group(function () {
 
     // Yudisium (Student)
     Route::get('/yudisium/{mahasiswa}', [StudentYudisiumController::class, 'yudisium'])->name('landing.yudisium');
+    Route::post('/yudisium/{mahasiswa}/data', [StudentYudisiumController::class, 'saveData'])->name('landing.yudisium.save-data');
     Route::post('/yudisium/{mahasiswa}/submit', [StudentYudisiumController::class, 'submitYudisium'])->name('landing.yudisium.submit');
 });
 
@@ -74,69 +75,74 @@ Route::get('dashboard', function () {
     return redirect()->route('admin.dashboard');
 })->middleware(['auth', 'verified'])->name('dashboard');
 
-// Admin Routes (Requires authentication + role)
-Route::middleware(['auth', 'verified', 'role:admin|staff_baak'])->prefix('admin')->name('admin.')->group(function () {
+// Admin Routes (Requires authentication + super-admin or at least one permission)
+Route::middleware(['auth', 'verified', 'admin.access'])->prefix('admin')->name('admin.')->group(function () {
     // Dashboard
-    Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/', [DashboardController::class, 'index'])->name('dashboard')->middleware('permission:view dashboard');
 
-    // Pejabat
-    Route::resource('pejabat', PejabatController::class);
-    Route::resource('jabatan', \App\Http\Controllers\Admin\JabatanController::class)->except(['create', 'show', 'edit']);
+    // Pejabat & Jabatan
+    Route::resource('pejabat', PejabatController::class)->middleware('permission:view pejabat|create pejabat|edit pejabat|delete pejabat');
+    Route::resource('jabatan', \App\Http\Controllers\Admin\JabatanController::class)->except(['create', 'show', 'edit'])->middleware('permission:view jabatan|create jabatan|edit jabatan|delete jabatan');
 
     // Mahasiswa
-    Route::get('mahasiswa', [MahasiswaController::class, 'index'])->name('mahasiswa.index');
-    Route::get('mahasiswa/create', [MahasiswaController::class, 'create'])->name('mahasiswa.create');
-    Route::post('mahasiswa', [MahasiswaController::class, 'store'])->name('mahasiswa.store');
-    Route::get('mahasiswa/export', [MahasiswaExportController::class, 'export'])->name('mahasiswa.export');
-    Route::get('mahasiswa/kartu-ujian/batch', [BatchKartuUjianController::class, 'index'])->name('mahasiswa.kartu_ujian.index');
-    Route::get('mahasiswa/kartu-ujian/batch/print', [BatchKartuUjianController::class, 'print'])->name('mahasiswa.kartu_ujian.batch');
-    Route::get('mahasiswa/{mahasiswa}', [MahasiswaController::class, 'show'])->name('mahasiswa.show');
-    Route::get('mahasiswa/{mahasiswa}/edit', [MahasiswaController::class, 'edit'])->name('mahasiswa.edit');
-    Route::post('mahasiswa/{mahasiswa}/sync-krs', [\App\Http\Controllers\Admin\AcademicSyncController::class, 'syncKrsMahasiswa'])->name('mahasiswa.sync.krs');
-    Route::patch('mahasiswa/{mahasiswa}', [MahasiswaController::class, 'update'])->name('mahasiswa.update');
-    Route::delete('mahasiswa/{mahasiswa}', [MahasiswaController::class, 'destroy'])->name('mahasiswa.destroy');
-    Route::get('mahasiswa/{mahasiswa}/krs/{tahunAkademik}/print', [MahasiswaPrintController::class, 'printKrs'])->name('mahasiswa.krs.print');
-    Route::get('mahasiswa/{mahasiswa}/khs/{tahunAkademik}/print', [MahasiswaPrintController::class, 'printKhs'])->name('mahasiswa.khs.print');
-    Route::get('mahasiswa/{mahasiswa}/kartu-ujian/{tahunAkademik}/print', [MahasiswaPrintController::class, 'printKartuUjian'])->name('mahasiswa.kartu_ujian.print');
-    Route::get('mahasiswa/{mahasiswa}/transkrip/print', [MahasiswaPrintController::class, 'printTranskrip'])->name('mahasiswa.transkrip.print');
+    Route::get('mahasiswa', [MahasiswaController::class, 'index'])->name('mahasiswa.index')->middleware('permission:view mahasiswa');
+    Route::get('mahasiswa/create', [MahasiswaController::class, 'create'])->name('mahasiswa.create')->middleware('permission:create mahasiswa');
+    Route::post('mahasiswa', [MahasiswaController::class, 'store'])->name('mahasiswa.store')->middleware('permission:create mahasiswa');
+    Route::get('mahasiswa/export', [MahasiswaExportController::class, 'export'])->name('mahasiswa.export')->middleware('permission:export mahasiswa');
+    Route::get('mahasiswa/kartu-ujian/batch', [BatchKartuUjianController::class, 'index'])->name('mahasiswa.kartu_ujian.index')->middleware('permission:batch print kartu ujian');
+    Route::get('mahasiswa/kartu-ujian/batch/print', [BatchKartuUjianController::class, 'print'])->name('mahasiswa.kartu_ujian.batch')->middleware('permission:batch print kartu ujian');
+    Route::get('mahasiswa/{mahasiswa}', [MahasiswaController::class, 'show'])->name('mahasiswa.show')->middleware('permission:view mahasiswa');
+    Route::get('mahasiswa/{mahasiswa}/edit', [MahasiswaController::class, 'edit'])->name('mahasiswa.edit')->middleware('permission:edit mahasiswa');
+    Route::post('mahasiswa/{mahasiswa}/sync-krs', [\App\Http\Controllers\Admin\AcademicSyncController::class, 'syncKrsMahasiswa'])->name('mahasiswa.sync.krs')->middleware('permission:sync mahasiswa');
+    Route::patch('mahasiswa/{mahasiswa}', [MahasiswaController::class, 'update'])->name('mahasiswa.update')->middleware('permission:edit mahasiswa');
+    Route::delete('mahasiswa/{mahasiswa}', [MahasiswaController::class, 'destroy'])->name('mahasiswa.destroy')->middleware('permission:delete mahasiswa');
+    Route::get('mahasiswa/{mahasiswa}/krs/{tahunAkademik}/print', [MahasiswaPrintController::class, 'printKrs'])->name('mahasiswa.krs.print')->middleware('permission:print krs');
+    Route::get('mahasiswa/{mahasiswa}/khs/{tahunAkademik}/print', [MahasiswaPrintController::class, 'printKhs'])->name('mahasiswa.khs.print')->middleware('permission:print khs');
+    Route::get('mahasiswa/{mahasiswa}/kartu-ujian/{tahunAkademik}/print', [MahasiswaPrintController::class, 'printKartuUjian'])->name('mahasiswa.kartu_ujian.print')->middleware('permission:print kartu ujian');
+    Route::get('mahasiswa/{mahasiswa}/transkrip/print', [MahasiswaPrintController::class, 'printTranskrip'])->name('mahasiswa.transkrip.print')->middleware('permission:print transkrip');
 
     // Dosen & Kelas Kuliah
-    Route::resource('dosen', \App\Http\Controllers\Admin\DosenController::class)->except(['create', 'show', 'edit']);
-    Route::post('kelas-kuliah/{kelasKuliah}/jadwal', [\App\Http\Controllers\Admin\KelasKuliahController::class, 'updateJadwal'])->name('kelas-kuliah.jadwal.update');
-    Route::resource('kelas-kuliah', \App\Http\Controllers\Admin\KelasKuliahController::class)->only(['index', 'show', 'destroy']);
+    Route::resource('dosen', \App\Http\Controllers\Admin\DosenController::class)->except(['create', 'show', 'edit'])->middleware('permission:view dosen|create dosen|edit dosen|delete dosen');
+    Route::post('kelas-kuliah/{kelasKuliah}/jadwal', [\App\Http\Controllers\Admin\KelasKuliahController::class, 'updateJadwal'])->name('kelas-kuliah.jadwal.update')->middleware('permission:edit jadwal kelas kuliah');
+    Route::resource('kelas-kuliah', \App\Http\Controllers\Admin\KelasKuliahController::class)->only(['index', 'show', 'destroy'])->middleware('permission:view kelas kuliah|delete kelas kuliah');
 
     // Surat Pengajuan
-    Route::get('surat', [SuratController::class, 'index'])->name('surat.index');
-    Route::get('surat/{surat}', [SuratController::class, 'show'])->name('surat.show');
-    Route::post('surat/{surat}/approve', [SuratController::class, 'approve'])->name('surat.approve');
-    Route::post('surat/{surat}/reject', [SuratController::class, 'reject'])->name('surat.reject');
-    Route::get('surat/{surat}/print', [SuratController::class, 'print'])->name('surat.print');
-    Route::delete('surat/{surat}', [SuratController::class, 'destroy'])->name('surat.destroy');
-    Route::post('surat/bulk-approve', [SuratController::class, 'bulkApprove'])->name('surat.bulk-approve');
-    Route::post('surat/bulk-reject', [SuratController::class, 'bulkReject'])->name('surat.bulk-reject');
+    Route::get('surat', [SuratController::class, 'index'])->name('surat.index')->middleware('permission:view surat');
+    Route::get('surat/{surat}', [SuratController::class, 'show'])->name('surat.show')->middleware('permission:view surat');
+    Route::post('surat/{surat}/approve', [SuratController::class, 'approve'])->name('surat.approve')->middleware('permission:approve surat');
+    Route::post('surat/{surat}/reject', [SuratController::class, 'reject'])->name('surat.reject')->middleware('permission:reject surat');
+    Route::get('surat/{surat}/print', [SuratController::class, 'print'])->name('surat.print')->middleware('permission:print surat');
+    Route::delete('surat/{surat}', [SuratController::class, 'destroy'])->name('surat.destroy')->middleware('permission:delete surat');
+    Route::post('surat/bulk-approve', [SuratController::class, 'bulkApprove'])->name('surat.bulk-approve')->middleware('permission:approve surat');
+    Route::post('surat/bulk-reject', [SuratController::class, 'bulkReject'])->name('surat.bulk-reject')->middleware('permission:reject surat');
 
     // Arsip Surat (Digitalisasi Surat Masuk & Keluar)
-    Route::resource('arsip-surat', ArsipSuratController::class)->except(['create', 'edit']);
-    Route::get('arsip-surat/{arsipSurat}/download', [ArsipSuratController::class, 'download'])->name('arsip-surat.download');
+    Route::resource('arsip-surat', ArsipSuratController::class)->except(['create', 'edit'])->middleware('permission:view arsip surat|create arsip surat|edit arsip surat|delete arsip surat');
+    Route::get('arsip-surat/{arsipSurat}/download', [ArsipSuratController::class, 'download'])->name('arsip-surat.download')->middleware('permission:download arsip surat|view arsip surat');
 
     // Yudisium
-    Route::resource('yudisium/requirements', \App\Http\Controllers\Admin\YudisiumRequirementController::class)->except(['create', 'show', 'edit']);
-    Route::get('yudisium/submissions', [\App\Http\Controllers\Admin\YudisiumChecklistController::class, 'index'])->name('yudisium.submissions.index');
-    Route::get('yudisium/submissions/{mahasiswa}', [\App\Http\Controllers\Admin\YudisiumChecklistController::class, 'show'])->name('yudisium.submissions.show');
-    Route::post('yudisium/submissions/{checklist}/approve', [\App\Http\Controllers\Admin\YudisiumChecklistController::class, 'approve'])->name('yudisium.submissions.approve');
-    Route::post('yudisium/submissions/{checklist}/reject', [\App\Http\Controllers\Admin\YudisiumChecklistController::class, 'reject'])->name('yudisium.submissions.reject');
+    Route::resource('yudisium/requirements', \App\Http\Controllers\Admin\YudisiumRequirementController::class)->except(['create', 'show', 'edit'])->middleware('permission:view yudisium requirements|create yudisium requirements|edit yudisium requirements|delete yudisium requirements');
+    Route::get('yudisium/submissions', [\App\Http\Controllers\Admin\YudisiumChecklistController::class, 'index'])->name('yudisium.submissions.index')->middleware('permission:view yudisium');
+    Route::post('yudisium/submissions', [\App\Http\Controllers\Admin\YudisiumChecklistController::class, 'storeData'])->name('yudisium.submissions.store')->middleware('permission:create yudisium');
+    Route::get('yudisium/submissions/search-mahasiswa', [\App\Http\Controllers\Admin\YudisiumChecklistController::class, 'searchMahasiswa'])->name('yudisium.submissions.search-mahasiswa')->middleware('permission:view yudisium|create yudisium');
+    Route::get('yudisium/submissions/{mahasiswa}', [\App\Http\Controllers\Admin\YudisiumChecklistController::class, 'show'])->name('yudisium.submissions.show')->middleware('permission:view yudisium');
+    Route::put('yudisium/submissions/{yudisium}/data', [\App\Http\Controllers\Admin\YudisiumChecklistController::class, 'updateData'])->name('yudisium.submissions.data.update')->middleware('permission:edit yudisium');
+    Route::post('yudisium/submissions/{yudisium}/data/approve', [\App\Http\Controllers\Admin\YudisiumChecklistController::class, 'approveData'])->name('yudisium.submissions.data.approve')->middleware('permission:approve yudisium');
+    Route::post('yudisium/submissions/{yudisium}/data/reject', [\App\Http\Controllers\Admin\YudisiumChecklistController::class, 'rejectData'])->name('yudisium.submissions.data.reject')->middleware('permission:reject yudisium');
+    Route::post('yudisium/submissions/{checklist}/approve', [\App\Http\Controllers\Admin\YudisiumChecklistController::class, 'approve'])->name('yudisium.submissions.approve')->middleware('permission:approve yudisium');
+    Route::post('yudisium/submissions/{checklist}/reject', [\App\Http\Controllers\Admin\YudisiumChecklistController::class, 'reject'])->name('yudisium.submissions.reject')->middleware('permission:reject yudisium');
 
-    // User Management (Admin only)
-    Route::resource('user', UserController::class)->middleware('role:admin');
-    Route::post('role/import-neo', [\App\Http\Controllers\Admin\RoleController::class, 'importNeo'])->name('role.import-neo')->middleware('role:admin|staff_baak');
-    Route::resource('role', \App\Http\Controllers\Admin\RoleController::class)->middleware('role:admin|staff_baak');
-    Route::get('logs', [\App\Http\Controllers\Admin\ActivityLogController::class, 'index'])->middleware('role:admin')->name('logs.index');
+    // User, Role & Activity Logs Management
+    Route::resource('user', UserController::class)->middleware('permission:manage users');
+    Route::post('role/import-neo', [\App\Http\Controllers\Admin\RoleController::class, 'importNeo'])->name('role.import-neo')->middleware('permission:manage roles');
+    Route::resource('role', \App\Http\Controllers\Admin\RoleController::class)->middleware('permission:manage roles');
+    Route::get('logs', [\App\Http\Controllers\Admin\ActivityLogController::class, 'index'])->middleware('permission:view activity logs')->name('logs.index');
 
     // Dokumen Template Management
-    Route::resource('dokumen-template', \App\Http\Controllers\Admin\DokumenTemplateController::class)->except(['create', 'show', 'edit']);
+    Route::resource('dokumen-template', \App\Http\Controllers\Admin\DokumenTemplateController::class)->except(['create', 'show', 'edit'])->middleware('permission:view dokumen template|manage dokumen template');
 
-    // Template Surat (Admin only)
-    Route::middleware('role:admin')->group(function () {
+    // Template Surat
+    Route::middleware('permission:manage templates')->group(function () {
         Route::get('templates', [\App\Http\Controllers\Admin\TemplateDesignerController::class, 'index'])->name('templates.index');
         Route::post('templates/pdf-upload', [\App\Http\Controllers\Admin\TemplateDesignerController::class, 'uploadPdf'])->name('templates.upload-pdf');
         Route::delete('templates/{template}', [\App\Http\Controllers\Admin\TemplateDesignerController::class, 'destroy'])->name('templates.destroy');
@@ -144,33 +150,33 @@ Route::middleware(['auth', 'verified', 'role:admin|staff_baak'])->prefix('admin'
 
     // Academic Data (Mata Kuliah, Semester, Prodi)
     Route::prefix('akademik')->name('akademik.')->group(function () {
-        Route::resource('matakuliah', \App\Http\Controllers\Admin\MataKuliahController::class)->except(['create', 'edit', 'show']);
-        Route::resource('kurikulum', \App\Http\Controllers\Admin\KurikulumController::class)->only(['index', 'show']);
-        Route::get('semester', [SemesterController::class, 'semester'])->name('semester');
-        Route::resource('prodi', \App\Http\Controllers\Admin\ProdiController::class)->except(['create', 'edit']);
-        Route::get('aktivitas-kuliah', [\App\Http\Controllers\Admin\AktivitasKuliahController::class, 'index'])->name('aktivitas-kuliah');
+        Route::resource('matakuliah', \App\Http\Controllers\Admin\MataKuliahController::class)->except(['create', 'edit', 'show'])->middleware('permission:view matakuliah|create matakuliah|edit matakuliah|delete matakuliah');
+        Route::resource('kurikulum', \App\Http\Controllers\Admin\KurikulumController::class)->only(['index', 'show'])->middleware('permission:view kurikulum');
+        Route::get('semester', [SemesterController::class, 'semester'])->name('semester')->middleware('permission:view semester');
+        Route::resource('prodi', \App\Http\Controllers\Admin\ProdiController::class)->except(['create', 'edit'])->middleware('permission:view prodi|create prodi|edit prodi|delete prodi');
+        Route::get('aktivitas-kuliah', [\App\Http\Controllers\Admin\AktivitasKuliahController::class, 'index'])->name('aktivitas-kuliah')->middleware('permission:view aktivitas kuliah');
     });
 
     // Kalender Akademik
-    Route::resource('kalender', \App\Http\Controllers\Admin\KalenderController::class)->except(['create', 'show', 'edit']);
+    Route::resource('kalender', \App\Http\Controllers\Admin\KalenderController::class)->except(['create', 'show', 'edit'])->middleware('permission:view kalender|create kalender|edit kalender|delete kalender');
 
-    // Neo Feeder Settings (Admin only)
-    Route::middleware('role:admin')->prefix('settings')->name('settings.')->group(function () {
-        Route::get('neofeeder', [NeoFeederSettingsController::class, 'index'])->name('neofeeder');
-        Route::post('neofeeder', [NeoFeederSettingsController::class, 'update'])->name('neofeeder.update');
-        Route::post('neofeeder/test', [NeoFeederSettingsController::class, 'testConnection'])->name('neofeeder.test');
+    // Settings
+    Route::prefix('settings')->name('settings.')->group(function () {
+        Route::get('neofeeder', [NeoFeederSettingsController::class, 'index'])->name('neofeeder')->middleware('permission:view neofeeder|manage neofeeder');
+        Route::post('neofeeder', [NeoFeederSettingsController::class, 'update'])->name('neofeeder.update')->middleware('permission:manage neofeeder');
+        Route::post('neofeeder/test', [NeoFeederSettingsController::class, 'testConnection'])->name('neofeeder.test')->middleware('permission:manage neofeeder');
 
         // Letter Settings
-        Route::get('surat', [\App\Http\Controllers\Admin\LetterSettingsController::class, 'show'])->name('surat');
-        Route::post('surat', [\App\Http\Controllers\Admin\LetterSettingsController::class, 'update'])->name('surat.update');
+        Route::get('surat', [\App\Http\Controllers\Admin\LetterSettingsController::class, 'show'])->name('surat')->middleware('permission:manage letter settings');
+        Route::post('surat', [\App\Http\Controllers\Admin\LetterSettingsController::class, 'update'])->name('surat.update')->middleware('permission:manage letter settings');
 
         // General Web Settings
-        Route::get('general', [\App\Http\Controllers\Admin\GeneralSettingsController::class, 'index'])->name('general');
-        Route::post('general', [\App\Http\Controllers\Admin\GeneralSettingsController::class, 'update'])->name('general.update');
+        Route::get('general', [\App\Http\Controllers\Admin\GeneralSettingsController::class, 'index'])->name('general')->middleware('permission:view settings|manage settings');
+        Route::post('general', [\App\Http\Controllers\Admin\GeneralSettingsController::class, 'update'])->name('general.update')->middleware('permission:manage settings');
     });
 
     // Sync routes (AJAX)
-    Route::middleware('role:admin|staff_baak')->prefix('sync')->name('sync.')->group(function () {
+    Route::middleware('permission:manage neofeeder|sync prodi|sync semester|sync kurikulum|sync matakuliah|sync mahasiswa|sync dosen|sync nilai|sync kelas kuliah|sync aktivitas kuliah')->prefix('sync')->name('sync.')->group(function () {
         // Referensi (Sub-types via body)
         Route::post('referensi', [\App\Http\Controllers\Admin\ReferenceSyncController::class, 'syncReferensi'])->name('referensi');
 

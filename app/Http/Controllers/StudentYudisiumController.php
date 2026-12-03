@@ -2,8 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\SaveMahasiswaYudisiumRequest;
 use App\Models\Mahasiswa;
+use App\Models\MahasiswaYudisium;
+use App\Models\MahasiswaYudisiumChecklist;
+use App\Models\TahunAkademik;
 use App\Models\YudisiumRequirement;
+use App\Services\YudisiumService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -13,32 +18,52 @@ use Symfony\Component\Mime\MimeTypes;
 
 class StudentYudisiumController extends Controller
 {
+    public function __construct(private YudisiumService $yudisiumService) {}
+
     public function yudisium(Mahasiswa $mahasiswa): Response
     {
-        $requirements = $this->getRequirements($mahasiswa);
-        $checklists = $mahasiswa->yudisiumChecklists()->get()->keyBy('yudisium_requirement_id');
+        $mahasiswa->loadMissing('programStudi');
 
-        $data = $requirements->map(fn($req) => $this->transformRequirementData($req, $checklists->get($req->id)));
-        $overallStatus = $this->determineOverallStatus($data);
+        $yudisium = $mahasiswa->latestYudisium()
+            ->with(['tahunAkademik', 'processedBy', 'dosens.dosen'])
+            ->first();
+
+        $requirements = $this->yudisiumService->getRequirementsForMahasiswa($mahasiswa, $yudisium);
+
+        $checklists = $yudisium
+            ? $yudisium->checklists()->get()->keyBy('yudisium_requirement_id')
+            : $mahasiswa->yudisiumChecklists()->get()->keyBy('yudisium_requirement_id');
+
+        $data = $requirements->map(fn ($req) => $this->transformRequirementData($req, $checklists->get($req->id)));
+        $overallStatus = $this->yudisiumService->determineOverallStatus($yudisium, $data, false);
+
+        $tahunAkademikList = $this->yudisiumService->getTahunAkademikOptions();
+        $activePeriode = $tahunAkademikList->firstWhere('is_active', true) ?? $tahunAkademikList->first();
 
         return Inertia::render('Landing/Yudisium', [
             'mahasiswa' => [
                 'id' => $mahasiswa->id,
                 'nim' => $mahasiswa->nim,
                 'nama' => $mahasiswa->nama,
+                'prodi' => $mahasiswa->programStudi?->nama_prodi,
+                'jenjang' => $mahasiswa->programStudi?->jenjang,
             ],
+            'yudisium' => $this->yudisiumService->transformYudisium($yudisium),
+            'defaultPeriodeId' => $activePeriode['id'] ?? null,
+            'defaultJenisTa' => MahasiswaYudisium::inferJenisTugasAkhir($mahasiswa->programStudi?->jenjang),
+            'tahunAkademikList' => $tahunAkademikList,
+            'dosenList' => $this->yudisiumService->getDosenOptions(),
+            'jenisTugasAkhirOptions' => MahasiswaYudisium::JENIS_TUGAS_AKHIR,
             'requirements' => $data,
             'overallStatus' => $overallStatus,
         ]);
     }
 
-    private function getRequirements(Mahasiswa $mahasiswa)
+    public function saveData(SaveMahasiswaYudisiumRequest $request, Mahasiswa $mahasiswa): RedirectResponse
     {
-        return YudisiumRequirement::active()
-            ->where(function ($q) use ($mahasiswa) {
-                $q->whereNull('program_studi_id')
-                  ->orWhere('program_studi_id', $mahasiswa->program_studi_id);
-            })->get();
+        $this->yudisiumService->saveYudisiumData($mahasiswa, $request->validated(), false);
+
+        return back()->with('success', 'Data yudisium & tugas akhir berhasil disimpan. Silakan lengkapi persyaratan checklist di bawah.');
     }
 
     private function transformRequirementData($req, $checklist): array
@@ -61,20 +86,29 @@ class StudentYudisiumController extends Controller
         ];
     }
 
-    private function determineOverallStatus($data): string
-    {
-        $allApproved = $data->every(fn($item) => $item['status'] === 'approved');
-        $anyRejected = $data->contains(fn($item) => $item['status'] === 'rejected');
-        return $allApproved ? 'Memenuhi Syarat' : ($anyRejected ? 'Ada Syarat Ditolak' : 'Belum Memenuhi Syarat');
-    }
-
     public function submitYudisium(Request $request, Mahasiswa $mahasiswa): RedirectResponse
     {
+        $mahasiswa->loadMissing('programStudi');
+        $yudisium = $mahasiswa->latestYudisium()->first();
+
         $request->validate([
             'requirement_id' => 'required|exists:yudisium_requirements,id',
         ]);
 
-        $requirement = YudisiumRequirement::findOrFail($request->requirement_id);
+        $tahunAkademikId = $yudisium?->tahun_akademik_id ?? TahunAkademik::current()?->id;
+        $jenisTugasAkhir = $yudisium?->jenis_tugas_akhir
+            ?? MahasiswaYudisium::inferJenisTugasAkhir($mahasiswa->programStudi?->jenjang);
+
+        $requirement = YudisiumRequirement::active()
+            ->forMahasiswa($mahasiswa, $tahunAkademikId, $jenisTugasAkhir)
+            ->find($request->requirement_id);
+
+        if (!$requirement) {
+            return back()->withErrors([
+                'requirement_id' => 'Syarat yudisium tidak valid atau tidak berlaku untuk periode, prodi, dan jenis T.A Anda.',
+            ]);
+        }
+
         if ($requirement->is_upload_required && !$request->hasFile('file')) {
             return back()->withErrors(['file' => 'File wajib diunggah untuk syarat ini.']);
         }
@@ -96,11 +130,14 @@ class StudentYudisiumController extends Controller
             ]);
         }
 
-        $existingChecklist = $mahasiswa->yudisiumChecklists()
-            ->where('yudisium_requirement_id', $requirement->id)
-            ->first();
+        $existingChecklist = $yudisium
+            ? $yudisium->checklists()->where('yudisium_requirement_id', $requirement->id)->first()
+            : MahasiswaYudisiumChecklist::where('mahasiswa_id', $mahasiswa->id)
+                ->whereNull('mahasiswa_yudisium_id')
+                ->where('yudisium_requirement_id', $requirement->id)
+                ->first();
 
-        $filePath = null;
+        $filePath = $existingChecklist?->file_path;
         if ($request->hasFile('file')) {
             if ($existingChecklist?->file_path && Storage::disk('public')->exists($existingChecklist->file_path)) {
                 Storage::disk('public')->delete($existingChecklist->file_path);
@@ -108,8 +145,12 @@ class StudentYudisiumController extends Controller
             $filePath = $request->file('file')->store('yudisium', 'public');
         }
 
-        $mahasiswa->yudisiumChecklists()->updateOrCreate(
-            ['yudisium_requirement_id' => $requirement->id],
+        MahasiswaYudisiumChecklist::updateOrCreate(
+            [
+                'mahasiswa_id' => $mahasiswa->id,
+                'mahasiswa_yudisium_id' => $yudisium?->id,
+                'yudisium_requirement_id' => $requirement->id,
+            ],
             [
                 'file_path' => $filePath,
                 'status' => 'pending', // resets to pending if re-uploaded

@@ -11,6 +11,7 @@ class YudisiumRequirement extends Model
 
     public const DEFAULT_ALLOWED_FILE_TYPES = ['pdf', 'jpg', 'jpeg', 'png'];
     public const DEFAULT_MAX_FILE_SIZE = 2048; // in KB (2 MB)
+    public const JENIS_TUGAS_AKHIR = ['Skripsi', 'KTI', 'KIAN'];
     public const DISALLOWED_EXTENSIONS = [
         'php', 'phtml', 'phar', 'php3', 'php4', 'php5', 'php7', 'php8',
         'exe', 'bat', 'cmd', 'com', 'msi', 'sh', 'bash',
@@ -21,6 +22,8 @@ class YudisiumRequirement extends Model
 
     protected $fillable = [
         'program_studi_id',
+        'tahun_akademik_id',
+        'jenis_tugas_akhir',
         'nama_syarat',
         'deskripsi',
         'is_upload_required',
@@ -41,9 +44,38 @@ class YudisiumRequirement extends Model
         return $this->belongsTo(ProgramStudi::class, 'program_studi_id');
     }
 
+    public function tahunAkademik()
+    {
+        return $this->belongsTo(TahunAkademik::class, 'tahun_akademik_id');
+    }
+
     public function scopeActive($query)
     {
         return $query->where('is_active', true);
+    }
+
+    public function scopeForMahasiswa($query, Mahasiswa $mahasiswa, ?int $tahunAkademikId = null, ?string $jenisTugasAkhir = null)
+    {
+        $query->where(function ($q) use ($mahasiswa) {
+            $q->whereNull('program_studi_id')
+                ->orWhere('program_studi_id', $mahasiswa->program_studi_id);
+        });
+
+        $query->where(function ($q) use ($tahunAkademikId) {
+            $q->whereNull('tahun_akademik_id');
+            if ($tahunAkademikId) {
+                $q->orWhere('tahun_akademik_id', $tahunAkademikId);
+            }
+        });
+
+        $query->where(function ($q) use ($jenisTugasAkhir) {
+            $q->whereNull('jenis_tugas_akhir');
+            if ($jenisTugasAkhir) {
+                $q->orWhere('jenis_tugas_akhir', $jenisTugasAkhir);
+            }
+        });
+
+        return $query;
     }
 
     /**

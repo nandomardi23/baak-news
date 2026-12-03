@@ -10,7 +10,6 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
-import { type NavItem } from '@/types';
 import { Link } from '@inertiajs/vue3';
 import {
     LayoutGrid,
@@ -28,66 +27,78 @@ import {
     Briefcase,
     History,
     UserPlus,
-    Cog,
     IdCard,
     Building2,
     FileDown,
     Archive,
 } from 'lucide-vue-next';
 import AppLogo from './AppLogo.vue';
+import { usePermission } from '@/composables/usePermission';
+import { computed } from 'vue';
 
-const navGroups = [
+const { canAny } = usePermission();
+
+const allNavGroups = [
     {
         label: 'Menu Utama',
         items: [
-            { title: 'Dashboard', href: '/admin', icon: LayoutGrid },
+            { title: 'Dashboard', href: '/admin', icon: LayoutGrid, permissions: ['view dashboard'] },
         ],
     },
     {
         label: 'Akademik',
         items: [
-            { title: 'Mahasiswa', href: '/admin/mahasiswa', icon: Users },
-            { title: 'Dosen', href: '/admin/dosen', icon: GraduationCap },
-            { title: 'Kelas Kuliah', href: '/admin/kelas-kuliah', icon: Building2 },
-            { title: 'Kurikulum', href: '/admin/akademik/kurikulum', icon: BookOpen },
-            { title: 'Mata Kuliah', href: '/admin/akademik/matakuliah', icon: BookOpen },
-            { title: 'Semester', href: '/admin/akademik/semester', icon: Calendar },
-            { title: 'Program Studi', href: '/admin/akademik/prodi', icon: School },
-            { title: 'Aktivitas Kuliah', href: '/admin/akademik/aktivitas-kuliah', icon: ClipboardList },
-            { title: 'Kalender Akademik', href: '/admin/kalender', icon: Calendar },
+            { title: 'Mahasiswa', href: '/admin/mahasiswa', icon: Users, permissions: ['view mahasiswa', 'create mahasiswa', 'edit mahasiswa'] },
+            { title: 'Dosen', href: '/admin/dosen', icon: GraduationCap, permissions: ['view dosen', 'create dosen', 'edit dosen'] },
+            { title: 'Kelas Kuliah', href: '/admin/kelas-kuliah', icon: Building2, permissions: ['view kelas kuliah'] },
+            { title: 'Kurikulum', href: '/admin/akademik/kurikulum', icon: BookOpen, permissions: ['view kurikulum'] },
+            { title: 'Mata Kuliah', href: '/admin/akademik/matakuliah', icon: BookOpen, permissions: ['view matakuliah', 'create matakuliah', 'edit matakuliah'] },
+            { title: 'Semester', href: '/admin/akademik/semester', icon: Calendar, permissions: ['view semester'] },
+            { title: 'Program Studi', href: '/admin/akademik/prodi', icon: School, permissions: ['view prodi', 'create prodi', 'edit prodi'] },
+            { title: 'Aktivitas Kuliah', href: '/admin/akademik/aktivitas-kuliah', icon: ClipboardList, permissions: ['view aktivitas kuliah'] },
+            { title: 'Kalender Akademik', href: '/admin/kalender', icon: Calendar, permissions: ['view kalender', 'create kalender', 'edit kalender'] },
         ],
     },
     {
         label: 'Surat & Dokumen',
         items: [
-            { title: 'Pengajuan Surat', href: '/admin/surat', icon: FileText },
-            { title: 'Arsip Surat', href: '/admin/arsip-surat', icon: Archive },
-            { title: 'Checklist Yudisium', href: '/admin/yudisium/submissions', icon: FileText },
-            { title: 'Master Syarat Yudisium', href: '/admin/yudisium/requirements', icon: Settings },
-            { title: 'Batch Kartu Ujian', href: '/admin/mahasiswa/kartu-ujian/batch', icon: IdCard },
-            { title: 'Template Designer', href: '/admin/templates', icon: Palette },
-            { title: 'Template Dokumen', href: '/admin/dokumen-template', icon: FileDown },
+            { title: 'Pengajuan Surat', href: '/admin/surat', icon: FileText, permissions: ['view surat'] },
+            { title: 'Arsip Surat', href: '/admin/arsip-surat', icon: Archive, permissions: ['view arsip surat'] },
+            { title: 'Checklist Yudisium', href: '/admin/yudisium/submissions', icon: FileText, permissions: ['view yudisium'] },
+            { title: 'Master Syarat Yudisium', href: '/admin/yudisium/requirements', icon: Settings, permissions: ['view yudisium requirements'] },
+            { title: 'Batch Kartu Ujian', href: '/admin/mahasiswa/kartu-ujian/batch', icon: IdCard, permissions: ['batch print kartu ujian'] },
+            { title: 'Template Designer', href: '/admin/templates', icon: Palette, permissions: ['manage templates'] },
+            { title: 'Template Dokumen', href: '/admin/dokumen-template', icon: FileDown, permissions: ['view dokumen template', 'manage dokumen template'] },
         ],
     },
     {
         label: 'Administrasi',
         items: [
-            { title: 'Pejabat', href: '/admin/pejabat', icon: Briefcase },
-            { title: 'Master Jabatan', href: '/admin/jabatan', icon: ClipboardList },
-            { title: 'Manajemen Role', href: '/admin/role', icon: Shield },
-            { title: 'User Management', href: '/admin/user', icon: UserPlus },
-            { title: 'Log Aktivitas', href: '/admin/logs', icon: History },
+            { title: 'Pejabat', href: '/admin/pejabat', icon: Briefcase, permissions: ['view pejabat', 'create pejabat', 'edit pejabat'] },
+            { title: 'Master Jabatan', href: '/admin/jabatan', icon: ClipboardList, permissions: ['view jabatan', 'create jabatan', 'edit jabatan'] },
+            { title: 'Manajemen Role', href: '/admin/role', icon: Shield, permissions: ['manage roles'] },
+            { title: 'User Management', href: '/admin/user', icon: UserPlus, permissions: ['manage users'] },
+            { title: 'Log Aktivitas', href: '/admin/logs', icon: History, permissions: ['view activity logs'] },
         ],
     },
     {
         label: 'Pengaturan Sistem',
         items: [
-            { title: 'Pengaturan Umum', href: '/admin/settings/general', icon: Settings },
-            { title: 'Pengaturan Surat', href: '/admin/settings/surat', icon: FileText },
-            { title: 'Sync Neo Feeder', href: '/admin/settings/neofeeder', icon: RefreshCw },
+            { title: 'Pengaturan Umum', href: '/admin/settings/general', icon: Settings, permissions: ['view settings', 'manage settings'] },
+            { title: 'Pengaturan Surat', href: '/admin/settings/surat', icon: FileText, permissions: ['manage letter settings'] },
+            { title: 'Sync Neo Feeder', href: '/admin/settings/neofeeder', icon: RefreshCw, permissions: ['view neofeeder', 'manage neofeeder'] },
         ],
     },
 ];
+
+const navGroups = computed(() =>
+    allNavGroups
+        .map((group) => ({
+            ...group,
+            items: group.items.filter((item) => canAny(item.permissions)),
+        }))
+        .filter((group) => group.items.length > 0)
+);
 </script>
 
 <template>

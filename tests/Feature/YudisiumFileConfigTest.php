@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\Mahasiswa;
+use App\Models\MahasiswaYudisium;
+use App\Models\TahunAkademik;
 use App\Models\User;
 use App\Models\YudisiumRequirement;
 use Illuminate\Http\UploadedFile;
@@ -131,6 +133,23 @@ it('validates student upload against configured file types and max size', functi
     $mahasiswa = Mahasiswa::factory()->create([
         'nim' => '2024009002',
         'tanggal_lahir' => '2001-04-05',
+    ]);
+
+    $ta = TahunAkademik::create([
+        'id_semester' => '20252',
+        'nama_semester' => '2025/2026 Genap',
+        'tahun' => 2025,
+        'semester' => 'genap',
+        'is_active' => true,
+    ]);
+
+    MahasiswaYudisium::create([
+        'mahasiswa_id' => $mahasiswa->id,
+        'tahun_akademik_id' => $ta->id,
+        'jenis_tugas_akhir' => 'Skripsi',
+        'judul_id' => 'Implementasi Sistem Informasi Akademik Terpadu',
+        'judul_en' => 'Implementation of Integrated Academic Information System',
+        'status' => 'pending',
     ]);
 
     $pdfOnlyReq = YudisiumRequirement::create([

@@ -14,6 +14,7 @@ class MahasiswaYudisiumChecklist extends Model
 
     protected $fillable = [
         'mahasiswa_id',
+        'mahasiswa_yudisium_id',
         'yudisium_requirement_id',
         'status',
         'file_path',
@@ -29,6 +30,11 @@ class MahasiswaYudisiumChecklist extends Model
     public function mahasiswa(): BelongsTo
     {
         return $this->belongsTo(Mahasiswa::class);
+    }
+
+    public function yudisium(): BelongsTo
+    {
+        return $this->belongsTo(MahasiswaYudisium::class, 'mahasiswa_yudisium_id');
     }
 
     public function requirement(): BelongsTo

@@ -3,8 +3,14 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\SaveMahasiswaYudisiumRequest;
 use App\Models\ActivityLog;
+use App\Models\Mahasiswa;
+use App\Models\MahasiswaYudisium;
 use App\Models\MahasiswaYudisiumChecklist;
+use App\Models\ProgramStudi;
+use App\Services\YudisiumService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -14,92 +20,251 @@ class YudisiumChecklistController extends Controller
 {
     use \App\Traits\HasDataTable;
 
+    public function __construct(private YudisiumService $yudisiumService) {}
+
     public function index(Request $request): Response
     {
-        $allRequirements = \App\Models\YudisiumRequirement::active()->get();
-        $globalReqCount = $allRequirements->whereNull('program_studi_id')->count();
-        $prodiReqCount = $allRequirements->whereNotNull('program_studi_id')->groupBy('program_studi_id')->map(fn($group) => $group->count());
+        $query = $this->buildIndexQuery($request);
 
-        $query = $this->buildIndexQuery();
-        
-        $mahasiswa = $this->applyDataTable($query, $request, ['nama', 'nim'], 20);
-        $mahasiswa->through(fn($mhs) => $this->transformIndexData($mhs, $globalReqCount, $prodiReqCount));
+        $mahasiswa = $this->applyDataTable(
+            $query,
+            $request,
+            ['nama', 'nim', 'yudisiums.judul_id', 'yudisiums.judul_en'],
+            20
+        );
+
+        $selectedPeriodeId = $request->filled('tahun_akademik_id') && $request->tahun_akademik_id !== 'all'
+            ? (int) $request->tahun_akademik_id
+            : null;
+
+        $mahasiswa->through(fn ($mhs) => $this->transformIndexData($mhs, $selectedPeriodeId));
 
         return Inertia::render('Admin/Yudisium/Submissions', [
             'mahasiswa' => $mahasiswa,
-            'filters' => $request->only(['search', 'sort_field', 'sort_direction']),
+            'filters' => $request->only([
+                'search',
+                'sort_field',
+                'sort_direction',
+                'tahun_akademik_id',
+                'program_studi_id',
+                'status',
+            ]),
+            'tahunAkademikList' => $this->yudisiumService->getTahunAkademikOptions(),
+            'prodiList' => ProgramStudi::orderBy('nama_prodi')->pluck('nama_prodi', 'id'),
+            'dosenList' => $this->yudisiumService->getDosenOptions(),
+            'jenisTugasAkhirOptions' => MahasiswaYudisium::JENIS_TUGAS_AKHIR,
         ]);
     }
 
-    public function show(\App\Models\Mahasiswa $mahasiswa)
+    public function searchMahasiswa(Request $request): JsonResponse
     {
-        $mahasiswa->load('programStudi');
-        $requirements = $this->getRequirements($mahasiswa);
-        $checklists = $mahasiswa->yudisiumChecklists()->with('processedBy')->get()->keyBy('yudisium_requirement_id');
+        $q = trim((string) $request->input('q', ''));
 
-        $data = $requirements->map(fn($req) => $this->transformRequirementData($req, $checklists->get($req->id)));
+        $results = Mahasiswa::with('programStudi')
+            ->when($q !== '', fn ($query) => $query->search($q))
+            ->orderBy('nama')
+            ->take(20)
+            ->get()
+            ->map(fn ($m) => [
+                'id' => $m->id,
+                'nim' => $m->nim,
+                'nama' => $m->nama,
+                'prodi' => $m->programStudi?->nama_prodi,
+                'jenjang' => $m->programStudi?->jenjang,
+                'default_jenis_ta' => MahasiswaYudisium::inferJenisTugasAkhir($m->programStudi?->jenjang),
+            ]);
+
+        return response()->json(['data' => $results]);
+    }
+
+    public function show(Request $request, Mahasiswa $mahasiswa): JsonResponse
+    {
+        $mahasiswa->loadMissing('programStudi');
+
+        $yudisiumQuery = $mahasiswa->yudisiums()
+            ->with(['tahunAkademik', 'processedBy', 'dosens.dosen']);
+
+        if ($request->filled('tahun_akademik_id') && $request->tahun_akademik_id !== 'all') {
+            $yudisiumQuery->where('tahun_akademik_id', $request->tahun_akademik_id);
+        }
+
+        $yudisium = $yudisiumQuery->latest('id')->first();
+
+        $requirements = $this->yudisiumService->getRequirementsForMahasiswa($mahasiswa, $yudisium);
+
+        $checklists = $yudisium
+            ? $yudisium->checklists()->with('processedBy')->get()->keyBy('yudisium_requirement_id')
+            : $mahasiswa->yudisiumChecklists()->with('processedBy')->get()->keyBy('yudisium_requirement_id');
+
+        $data = $requirements->map(fn ($req) => $this->transformRequirementData($req, $checklists->get($req->id)));
 
         $totalRequirements = $requirements->count();
         $approvedCount = $data->where('status', 'approved')->count();
-        
+
         return response()->json([
-            'mahasiswa' => $this->transformMahasiswaStats($mahasiswa, $totalRequirements, $approvedCount, $data),
+            'mahasiswa' => $this->transformMahasiswaStats($mahasiswa, $yudisium, $totalRequirements, $approvedCount, $data),
+            'yudisium' => $this->yudisiumService->transformYudisium($yudisium),
             'requirements' => $data,
         ]);
     }
 
-    private function buildIndexQuery()
+    public function storeData(SaveMahasiswaYudisiumRequest $request): RedirectResponse|JsonResponse
     {
-        return \App\Models\Mahasiswa::with(['programStudi', 'yudisiumChecklists'])
-            ->whereHas('yudisiumChecklists')
-            ->orderBy(
-                MahasiswaYudisiumChecklist::select('updated_at')
-                    ->whereColumn('mahasiswa_id', 'mahasiswa.id')
-                    ->latest()
-                    ->take(1),
-                'desc'
-            );
+        $validated = $request->validated();
+        $mahasiswa = Mahasiswa::findOrFail($validated['mahasiswa_id']);
+
+        $yudisium = $this->yudisiumService->saveYudisiumData($mahasiswa, $validated, true);
+        ActivityLog::log('created', "Menginputkan data yudisium untuk {$mahasiswa->nama} ({$yudisium->jenis_tugas_akhir})", $yudisium);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Data yudisium berhasil disimpan.',
+                'yudisium' => $this->yudisiumService->transformYudisium($yudisium),
+            ]);
+        }
+
+        return back()->with('success', 'Data yudisium berhasil disimpan.');
     }
 
-    private function transformIndexData($mhs, int $globalReqCount, \Illuminate\Support\Collection $prodiReqCount): array
+    public function updateData(SaveMahasiswaYudisiumRequest $request, MahasiswaYudisium $yudisium): RedirectResponse|JsonResponse
     {
-        $totalRequirements = $globalReqCount + ($prodiReqCount->get($mhs->program_studi_id) ?? 0);
-        
-        $checklists = $mhs->yudisiumChecklists;
-        $approvedCount = $checklists->where('status', 'approved')->count();
-        
-        $progress = $totalRequirements > 0 
-            ? round(($approvedCount / $totalRequirements) * 100) 
+        $updated = $this->yudisiumService->saveYudisiumData($yudisium->mahasiswa, $request->validated(), true, $yudisium);
+        ActivityLog::log('updated', "Mengubah data yudisium untuk {$yudisium->mahasiswa->nama}", $updated);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Data yudisium berhasil diperbarui.',
+                'yudisium' => $this->yudisiumService->transformYudisium($updated),
+            ]);
+        }
+
+        return back()->with('success', 'Data yudisium berhasil diperbarui.');
+    }
+
+    public function approveData(Request $request, MahasiswaYudisium $yudisium): RedirectResponse|JsonResponse
+    {
+        $yudisium->update([
+            'status' => 'approved',
+            'catatan' => null,
+            'processed_by' => auth()->id(),
+            'processed_at' => now(),
+        ]);
+
+        ActivityLog::log('approved', "Menyetujui data yudisium ({$yudisium->jenis_tugas_akhir}) untuk {$yudisium->mahasiswa->nama}", $yudisium);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Data yudisium berhasil disetujui.',
+                'yudisium' => $this->yudisiumService->transformYudisium($yudisium->fresh()),
+            ]);
+        }
+
+        return back()->with('success', 'Data yudisium berhasil disetujui.');
+    }
+
+    public function rejectData(Request $request, MahasiswaYudisium $yudisium): RedirectResponse|JsonResponse
+    {
+        $request->validate([
+            'catatan' => 'required|string|max:500',
+        ]);
+
+        $yudisium->update([
+            'status' => 'rejected',
+            'catatan' => $request->catatan,
+            'processed_by' => auth()->id(),
+            'processed_at' => now(),
+        ]);
+
+        ActivityLog::log('rejected', "Menolak data yudisium ({$yudisium->jenis_tugas_akhir}) untuk {$yudisium->mahasiswa->nama}", $yudisium);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Data yudisium ditolak.',
+                'yudisium' => $this->yudisiumService->transformYudisium($yudisium->fresh()),
+            ]);
+        }
+
+        return back()->with('success', 'Data yudisium ditolak.');
+    }
+
+    private function buildIndexQuery(Request $request)
+    {
+        $query = Mahasiswa::with([
+            'programStudi',
+            'yudisiumChecklists',
+            'yudisiums' => fn ($q) => $q->with(['tahunAkademik', 'dosens.dosen'])->latest('id'),
+        ])->where(function ($q) {
+            $q->whereHas('yudisiums')
+                ->orWhereHas('yudisiumChecklists');
+        });
+
+        if ($request->filled('tahun_akademik_id') && $request->tahun_akademik_id !== 'all') {
+            $periodeId = $request->tahun_akademik_id;
+            $query->whereHas('yudisiums', fn ($q) => $q->where('tahun_akademik_id', $periodeId));
+        }
+
+        if ($request->filled('program_studi_id') && $request->program_studi_id !== 'all') {
+            $query->where('program_studi_id', $request->program_studi_id);
+        }
+
+        if ($request->filled('status') && $request->status !== 'all') {
+            $status = $request->status;
+            $query->whereHas('yudisiums', fn ($q) => $q->where('status', $status));
+        }
+
+        return $query->orderByDesc('updated_at');
+    }
+
+    private function transformIndexData(Mahasiswa $mhs, ?int $selectedPeriodeId = null): array
+    {
+        $yudisium = $selectedPeriodeId
+            ? $mhs->yudisiums->firstWhere('tahun_akademik_id', $selectedPeriodeId)
+            : $mhs->yudisiums->first();
+
+        $requirements = $this->yudisiumService->getRequirementsForMahasiswa($mhs, $yudisium);
+        $totalRequirements = $requirements->count();
+        $reqIds = $requirements->pluck('id')->all();
+
+        $checklists = $yudisium
+            ? $mhs->yudisiumChecklists->where('mahasiswa_yudisium_id', $yudisium->id)
+            : $mhs->yudisiumChecklists;
+
+        $relevantChecklists = $checklists->whereIn('yudisium_requirement_id', $reqIds);
+        $approvedCount = $relevantChecklists->where('status', 'approved')->count();
+
+        $progress = $totalRequirements > 0
+            ? round(($approvedCount / $totalRequirements) * 100)
             : 0;
 
-        $anyRejected = $checklists->contains('status', 'rejected');
+        $anyRejected = ($yudisium?->status === 'rejected') || $relevantChecklists->contains('status', 'rejected');
         $overallStatus = 'Menunggu Validasi';
         if ($anyRejected) {
             $overallStatus = 'Ada Syarat Ditolak';
-        } elseif ($approvedCount === $totalRequirements && $totalRequirements > 0) {
+        } elseif ($yudisium?->status === 'approved' && $approvedCount === $totalRequirements && $totalRequirements > 0) {
             $overallStatus = 'Memenuhi Syarat';
         }
+
+        $lastUpdatedAt = collect([$yudisium?->updated_at, $checklists->max('updated_at')])
+            ->filter()
+            ->max();
 
         return [
             'id' => $mhs->id,
             'nim' => $mhs->nim,
             'nama' => $mhs->nama,
             'prodi' => $mhs->programStudi?->nama_prodi,
+            'periode' => $yudisium?->tahunAkademik?->nama_semester,
+            'jenis_tugas_akhir' => $yudisium?->jenis_tugas_akhir,
+            'judul_id' => $yudisium?->judul_id,
+            'data_status' => $yudisium?->status ?? 'belum_ada',
+            'data_status_label' => $yudisium?->status_label ?? 'Belum Diisi',
+            'data_status_badge' => $yudisium?->status_badge ?? 'secondary',
             'progress' => $progress,
             'approved_count' => $approvedCount,
             'total_requirements' => $totalRequirements,
             'status_keseluruhan' => $overallStatus,
-            'last_updated' => $checklists->max('updated_at')?->format('d M Y H:i'),
+            'last_updated' => $lastUpdatedAt?->format('d M Y H:i'),
         ];
-    }
-
-    private function getRequirements(\App\Models\Mahasiswa $mahasiswa)
-    {
-        return \App\Models\YudisiumRequirement::active()
-            ->where(function ($q) use ($mahasiswa) {
-                $q->whereNull('program_studi_id')
-                  ->orWhere('program_studi_id', $mahasiswa->program_studi_id);
-            })->get();
     }
 
     private function transformRequirementData($req, $checklist): array
@@ -123,20 +288,23 @@ class YudisiumChecklistController extends Controller
         ];
     }
 
-    private function transformMahasiswaStats(\App\Models\Mahasiswa $mahasiswa, int $totalRequirements, int $approvedCount, \Illuminate\Support\Collection $data): array
-    {
+    private function transformMahasiswaStats(
+        Mahasiswa $mahasiswa,
+        ?MahasiswaYudisium $yudisium,
+        int $totalRequirements,
+        int $approvedCount,
+        \Illuminate\Support\Collection $data
+    ): array {
         $progress = $totalRequirements > 0 ? round(($approvedCount / $totalRequirements) * 100) : 0;
-        
-        $anyRejected = $data->contains('status', 'rejected');
-        $overallStatus = $approvedCount === $totalRequirements && $totalRequirements > 0 
-            ? 'Memenuhi Syarat' 
-            : ($anyRejected ? 'Ada Syarat Ditolak' : 'Belum Memenuhi Syarat');
+
+        $overallStatus = $this->yudisiumService->determineOverallStatus($yudisium, $data, true);
 
         return [
             'id' => $mahasiswa->id,
             'nim' => $mahasiswa->nim,
             'nama' => $mahasiswa->nama,
             'prodi' => $mahasiswa->programStudi?->nama_prodi,
+            'jenjang' => $mahasiswa->programStudi?->jenjang,
             'progress' => $progress,
             'approved_count' => $approvedCount,
             'total_requirements' => $totalRequirements,
@@ -144,24 +312,41 @@ class YudisiumChecklistController extends Controller
         ];
     }
 
-    public function approve(MahasiswaYudisiumChecklist $checklist): RedirectResponse
+    public function approve(Request $request, MahasiswaYudisiumChecklist $checklist): RedirectResponse|JsonResponse
     {
+        $checklist->loadMissing('requirement', 'mahasiswa');
+
+        if ($checklist->requirement?->is_upload_required && empty($checklist->file_path)) {
+            $message = 'Syarat ini mewajibkan upload berkas. Tidak dapat disetujui sebelum file diunggah.';
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $message], 422);
+            }
+            return back()->withErrors(['checklist' => $message]);
+        }
+
         $checklist->update([
             'status' => 'approved',
+            'catatan' => null,
             'processed_by' => auth()->id(),
             'processed_at' => now(),
         ]);
 
         ActivityLog::log('approved', "Menyetujui syarat yudisium '{$checklist->requirement->nama_syarat}' untuk {$checklist->mahasiswa->nama}", $checklist);
 
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Syarat berhasil disetujui']);
+        }
+
         return back()->with('success', 'Syarat berhasil disetujui');
     }
 
-    public function reject(Request $request, MahasiswaYudisiumChecklist $checklist): RedirectResponse
+    public function reject(Request $request, MahasiswaYudisiumChecklist $checklist): RedirectResponse|JsonResponse
     {
         $request->validate([
             'catatan' => 'required|string|max:500',
         ]);
+
+        $checklist->loadMissing('requirement', 'mahasiswa');
 
         $checklist->update([
             'status' => 'rejected',
@@ -171,6 +356,10 @@ class YudisiumChecklistController extends Controller
         ]);
 
         ActivityLog::log('rejected', "Menolak syarat yudisium '{$checklist->requirement->nama_syarat}' untuk {$checklist->mahasiswa->nama}", $checklist);
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Syarat ditolak']);
+        }
 
         return back()->with('success', 'Syarat ditolak');
     }

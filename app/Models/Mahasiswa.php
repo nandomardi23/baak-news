@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * @property Carbon|null $tanggal_lahir
@@ -137,6 +138,16 @@ class Mahasiswa extends Model
     public function yudisiumChecklists(): HasMany
     {
         return $this->hasMany(MahasiswaYudisiumChecklist::class, 'mahasiswa_id');
+    }
+
+    public function yudisiums(): HasMany
+    {
+        return $this->hasMany(MahasiswaYudisium::class, 'mahasiswa_id');
+    }
+
+    public function latestYudisium(): HasOne
+    {
+        return $this->hasOne(MahasiswaYudisium::class, 'mahasiswa_id')->latestOfMany('id');
     }
 
     public function krs(): HasMany

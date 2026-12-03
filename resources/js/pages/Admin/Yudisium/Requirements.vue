@@ -5,7 +5,7 @@ defineOptions({ layout: AppLayout });
 const { setBreadcrumbs } = useBreadcrumbs();
 import AppLayout from '@/layouts/AppLayout.vue';
 
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm } from '@inertiajs/vue3';
 import { ref, computed } from 'vue';
 import SmartTable from '@/components/ui/datatable/SmartTable.vue';
 import { Pencil, Trash2, Plus, X, FileCheck2 } from 'lucide-vue-next';
@@ -19,6 +19,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import type { TahunAkademikOption } from '@/components/yudisium/YudisiumDataFormFields.vue';
 
 interface Requirement {
     id: number;
@@ -32,6 +33,10 @@ interface Requirement {
     is_active: boolean;
     program_studi_id: number | null;
     prodi: string;
+    tahun_akademik_id: number | null;
+    periode: string;
+    jenis_tugas_akhir: string | null;
+    jenis_ta_label: string;
 }
 
 const DEFAULT_FILE_TYPES = ['pdf', 'jpg', 'jpeg', 'png'];
@@ -50,6 +55,8 @@ const props = defineProps<{
     requirements: any;
     filters: Record<string, any>;
     prodiList: Record<string, string>;
+    tahunAkademikList: TahunAkademikOption[];
+    jenisTugasAkhirOptions: string[];
 }>();
 
 setBreadcrumbs([
@@ -58,15 +65,27 @@ setBreadcrumbs([
     { title: 'Master Syarat Yudisium', href: '/admin/yudisium/requirements' },
 ]);
 
-// Table Columns Configuration
 const columns = [
     { key: 'nama_syarat', label: 'Nama Syarat', sortable: true },
-    { key: 'prodi', label: 'Berlaku Untuk', sortable: true },
+    { key: 'periode', label: 'Periode', sortable: false },
+    { key: 'prodi', label: 'Berlaku Untuk', sortable: false },
+    { key: 'jenis_ta_label', label: 'Jenis T.A', sortable: true },
     { key: 'is_upload_required', label: 'Wajib Upload', sortable: true, align: 'center' as const },
     { key: 'allowed_file_types_label', label: 'Tipe & Ukuran File', sortable: false },
     { key: 'is_active', label: 'Status', sortable: true, align: 'center' as const },
     { key: 'aksi', label: 'Aksi', align: 'right' as const },
 ];
+
+const applyFilter = (key: string, value: string | null) => {
+    const nextFilters = {
+        ...props.filters,
+        [key]: value === 'all' || !value ? undefined : value,
+    };
+    router.get('/admin/yudisium/requirements', nextFilters, {
+        preserveState: true,
+        preserveScroll: true,
+    });
+};
 
 const showModal = ref(false);
 const editingItem = ref<Requirement | null>(null);
@@ -75,6 +94,8 @@ const customExtensionError = ref('');
 
 const form = useForm({
     program_studi_id: null as number | null,
+    tahun_akademik_id: null as number | null,
+    jenis_tugas_akhir: null as string | null,
     nama_syarat: '',
     deskripsi: '',
     is_upload_required: false,
@@ -137,6 +158,8 @@ const resetForm = () => {
     customExtensionError.value = '';
     form.defaults({
         program_studi_id: null,
+        tahun_akademik_id: null,
+        jenis_tugas_akhir: null,
         nama_syarat: '',
         deskripsi: '',
         is_upload_required: false,
@@ -146,6 +169,8 @@ const resetForm = () => {
     });
     form.reset();
     form.program_studi_id = null;
+    form.tahun_akademik_id = null;
+    form.jenis_tugas_akhir = null;
     form.nama_syarat = '';
     form.deskripsi = '';
     form.is_upload_required = false;
@@ -166,6 +191,8 @@ const openEditModal = (item: Requirement) => {
     customExtension.value = '';
     customExtensionError.value = '';
     form.program_studi_id = item.program_studi_id;
+    form.tahun_akademik_id = item.tahun_akademik_id;
+    form.jenis_tugas_akhir = item.jenis_tugas_akhir;
     form.nama_syarat = item.nama_syarat;
     form.deskripsi = item.deskripsi || '';
     form.is_upload_required = item.is_upload_required;
@@ -221,7 +248,7 @@ const deleteItem = (id: number) => {
         <div class="flex items-center justify-between">
             <div>
                 <h1 class="text-2xl font-bold">Master Syarat Yudisium</h1>
-                <p class="text-muted-foreground">Kelola persyaratan yang dibutuhkan mahasiswa untuk yudisium</p>
+                <p class="text-muted-foreground">Kelola validasi persyaratan yang harus diinput dan diunggah mahasiswa untuk yudisium</p>
             </div>
         </div>
 
@@ -229,6 +256,11 @@ const deleteItem = (id: number) => {
             :data="requirements"
             :columns="columns"
             :search="filters.search"
+            :filters="{
+                tahun_akademik_id: filters.tahun_akademik_id,
+                program_studi_id: filters.program_studi_id,
+                jenis_tugas_akhir: filters.jenis_tugas_akhir,
+            }"
             :sort-field="filters.sort_field"
             :sort-direction="filters.sort_direction"
             title="Daftar Syarat Yudisium"
@@ -240,8 +272,81 @@ const deleteItem = (id: number) => {
                 </Button>
             </template>
 
+            <template #filters>
+                <div class="space-y-4 w-full">
+                    <div class="space-y-1.5">
+                        <label class="text-sm font-semibold text-slate-700">Periode Akademik</label>
+                        <Select
+                            :model-value="filters.tahun_akademik_id || 'all'"
+                            @update:model-value="(v) => applyFilter('tahun_akademik_id', v ? String(v) : null)"
+                        >
+                            <SelectTrigger class="w-full bg-white border-slate-200">
+                                <SelectValue placeholder="Semua Periode" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">Semua</SelectItem>
+                                <SelectItem value="global">Berlaku Semua Periode</SelectItem>
+                                <SelectItem v-for="ta in tahunAkademikList" :key="ta.id" :value="String(ta.id)">
+                                    {{ ta.nama_semester }}
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label class="text-sm font-semibold text-slate-700">Program Studi</label>
+                        <Select
+                            :model-value="filters.program_studi_id || 'all'"
+                            @update:model-value="(v) => applyFilter('program_studi_id', v ? String(v) : null)"
+                        >
+                            <SelectTrigger class="w-full bg-white border-slate-200">
+                                <SelectValue placeholder="Semua Prodi" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">Semua</SelectItem>
+                                <SelectItem value="global">Berlaku Semua Prodi (Global)</SelectItem>
+                                <SelectItem v-for="(nama, id) in prodiList" :key="id" :value="String(id)">
+                                    {{ nama }}
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label class="text-sm font-semibold text-slate-700">Jenis Tugas Akhir</label>
+                        <Select
+                            :model-value="filters.jenis_tugas_akhir || 'all'"
+                            @update:model-value="(v) => applyFilter('jenis_tugas_akhir', v ? String(v) : null)"
+                        >
+                            <SelectTrigger class="w-full bg-white border-slate-200">
+                                <SelectValue placeholder="Semua Jenis T.A" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">Semua</SelectItem>
+                                <SelectItem value="global">Berlaku Semua Jenis T.A</SelectItem>
+                                <SelectItem v-for="jenis in jenisTugasAkhirOptions" :key="jenis" :value="jenis">
+                                    {{ jenis }}
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+                </div>
+            </template>
+
+            <template #cell-periode="{ value }">
+                <span class="text-xs font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 whitespace-nowrap">
+                    {{ value }}
+                </span>
+            </template>
+
             <template #cell-prodi="{ value }">
                 <span class="font-medium text-slate-700">
+                    {{ value }}
+                </span>
+            </template>
+
+            <template #cell-jenis_ta_label="{ value }">
+                <span class="text-xs font-semibold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 whitespace-nowrap">
                     {{ value }}
                 </span>
             </template>
@@ -320,23 +425,63 @@ const deleteItem = (id: number) => {
             </div>
             <form @submit.prevent="submit" class="p-6 space-y-4 overflow-y-auto">
                 <div>
-                    <label class="block text-sm font-medium mb-1 text-slate-700">Berlaku Untuk</label>
-                    <Select 
-                        :model-value="form.program_studi_id ? String(form.program_studi_id) : 'all'" 
-                        @update:model-value="(v) => form.program_studi_id = v === 'all' ? null : Number(v)"
+                    <label class="block text-sm font-medium mb-1 text-slate-700">Periode Akademik</label>
+                    <Select
+                        :model-value="form.tahun_akademik_id ? String(form.tahun_akademik_id) : 'all'"
+                        @update:model-value="(v) => form.tahun_akademik_id = v === 'all' ? null : Number(v)"
                     >
                         <SelectTrigger class="w-full bg-white border-slate-200">
-                            <SelectValue placeholder="Semua Prodi (Global)" />
+                            <SelectValue placeholder="Semua Periode" />
                         </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">Semua Prodi (Global)</SelectItem>
-                            <SelectItem v-for="(nama, id) in prodiList" :key="id" :value="String(id)">
-                                {{ nama }}
+                        <SelectContent class="z-[70]">
+                            <SelectItem value="all">Semua Periode</SelectItem>
+                            <SelectItem v-for="ta in tahunAkademikList" :key="ta.id" :value="String(ta.id)">
+                                {{ ta.nama_semester }}{{ ta.is_active ? ' (Aktif)' : '' }}
                             </SelectItem>
                         </SelectContent>
                     </Select>
+                    <p v-if="form.errors.tahun_akademik_id" class="text-red-500 text-xs mt-1">{{ form.errors.tahun_akademik_id }}</p>
                 </div>
-                
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-sm font-medium mb-1 text-slate-700">Berlaku Untuk Prodi</label>
+                        <Select
+                            :model-value="form.program_studi_id ? String(form.program_studi_id) : 'all'"
+                            @update:model-value="(v) => form.program_studi_id = v === 'all' ? null : Number(v)"
+                        >
+                            <SelectTrigger class="w-full bg-white border-slate-200">
+                                <SelectValue placeholder="Semua Prodi (Global)" />
+                            </SelectTrigger>
+                            <SelectContent class="z-[70]">
+                                <SelectItem value="all">Semua Prodi (Global)</SelectItem>
+                                <SelectItem v-for="(nama, id) in prodiList" :key="id" :value="String(id)">
+                                    {{ nama }}
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium mb-1 text-slate-700">Jenis Tugas Akhir</label>
+                        <Select
+                            :model-value="form.jenis_tugas_akhir || 'all'"
+                            @update:model-value="(v) => form.jenis_tugas_akhir = v === 'all' ? null : String(v)"
+                        >
+                            <SelectTrigger class="w-full bg-white border-slate-200">
+                                <SelectValue placeholder="Semua Jenis T.A" />
+                            </SelectTrigger>
+                            <SelectContent class="z-[70]">
+                                <SelectItem value="all">Semua Jenis T.A</SelectItem>
+                                <SelectItem v-for="jenis in jenisTugasAkhirOptions" :key="jenis" :value="jenis">
+                                    {{ jenis }}
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
+                        <p v-if="form.errors.jenis_tugas_akhir" class="text-red-500 text-xs mt-1">{{ form.errors.jenis_tugas_akhir }}</p>
+                    </div>
+                </div>
+
                 <div>
                     <label class="block text-sm font-medium mb-1 text-slate-700">Nama Syarat <span class="text-red-500">*</span></label>
                     <input

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Support\PermissionCatalog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -136,27 +137,34 @@ class RoleController extends Controller
 
     private function getGroupedPermissions(): array
     {
-        $permissions = Permission::all();
+        $permissionsByName = Permission::all()->keyBy('name');
         $grouped = [];
+        $assigned = [];
 
-        foreach ($permissions as $permission) {
-            // Check for known feature prefixes
-            $parts = explode(' ', $permission->name);
-            $feature = count($parts) > 1 ? end($parts) : 'other';
-            
-            // Map common suffixes to readable group names if needed
-            $groupName = ucfirst($feature);
-            if ($permission->name === 'view dashboard') $groupName = 'Dashboard';
-            if ($permission->name === 'manage users') $groupName = 'User Management';
-
-            $grouped[$groupName][] = [
-                'id' => $permission->id,
-                'name' => $permission->name,
-                'label' => ucwords($permission->name),
-            ];
+        foreach (PermissionCatalog::groupedDefinitions() as $groupName => $names) {
+            foreach ($names as $name) {
+                $permission = $permissionsByName->get($name);
+                if ($permission) {
+                    $grouped[$groupName][] = [
+                        'id' => $permission->id,
+                        'name' => $permission->name,
+                        'label' => ucwords($permission->name),
+                    ];
+                    $assigned[$name] = true;
+                }
+            }
         }
 
-        ksort($grouped);
+        foreach ($permissionsByName as $name => $permission) {
+            if (!isset($assigned[$name])) {
+                $grouped['Lainnya'][] = [
+                    'id' => $permission->id,
+                    'name' => $permission->name,
+                    'label' => ucwords($permission->name),
+                ];
+            }
+        }
+
         return $grouped;
     }
 }

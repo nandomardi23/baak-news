@@ -31,6 +31,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => \Spatie\Permission\Middleware\RoleMiddleware::class,
             'permission' => \Spatie\Permission\Middleware\PermissionMiddleware::class,
             'role_or_permission' => \Spatie\Permission\Middleware\RoleOrPermissionMiddleware::class,
+            'admin.access' => \App\Http\Middleware\EnsureAdminAccess::class,
             'release_session' => \App\Http\Middleware\ReleaseSessionLock::class,
             'verify.mahasiswa' => \App\Http\Middleware\VerifyMahasiswaIdentity::class,
         ]);
