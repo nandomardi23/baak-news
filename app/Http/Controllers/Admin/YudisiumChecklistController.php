@@ -110,6 +110,8 @@ class YudisiumChecklistController extends Controller
             'nama_syarat' => $req->nama_syarat,
             'deskripsi' => $req->deskripsi,
             'is_upload_required' => $req->is_upload_required,
+            'allowed_file_types_label' => $req->getFormattedAllowedFileTypes(),
+            'max_file_size_label' => $req->getFormattedMaxFileSize(),
             'status' => $checklist ? $checklist->status : 'belum_ada',
             'status_label' => $checklist ? $checklist->status_label : 'Belum Ada',
             'status_badge' => $checklist ? $checklist->status_badge : 'belum_ada',

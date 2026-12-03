@@ -75,7 +75,10 @@ class YudisiumRequirementSeeder extends Seeder
                     'nama_syarat' => $requirement['nama_syarat'], 
                     'program_studi_id' => $requirement['program_studi_id']
                 ],
-                $requirement
+                array_merge([
+                    'allowed_file_types' => YudisiumRequirement::DEFAULT_ALLOWED_FILE_TYPES,
+                    'max_file_size' => YudisiumRequirement::DEFAULT_MAX_FILE_SIZE,
+                ], $requirement)
             );
         }
     }

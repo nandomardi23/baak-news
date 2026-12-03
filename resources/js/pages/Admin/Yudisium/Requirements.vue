@@ -5,12 +5,13 @@ defineOptions({ layout: AppLayout });
 const { setBreadcrumbs } = useBreadcrumbs();
 import AppLayout from '@/layouts/AppLayout.vue';
 
-import { Head, router, useForm } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { Head, useForm } from '@inertiajs/vue3';
+import { ref, computed } from 'vue';
 import SmartTable from '@/components/ui/datatable/SmartTable.vue';
-import { Pencil, Trash2, Plus } from 'lucide-vue-next';
+import { Pencil, Trash2, Plus, X, FileCheck2 } from 'lucide-vue-next';
 import { Button } from '@/components/ui/button';
 import { useConfirmDelete } from '@/composables/useConfirmDelete';
+import { toast } from 'vue-sonner';
 import {
     Select,
     SelectContent,
@@ -24,10 +25,26 @@ interface Requirement {
     nama_syarat: string;
     deskripsi: string | null;
     is_upload_required: boolean;
+    allowed_file_types: string[];
+    allowed_file_types_label: string;
+    max_file_size: number;
+    max_file_size_label: string;
     is_active: boolean;
     program_studi_id: number | null;
     prodi: string;
 }
+
+const DEFAULT_FILE_TYPES = ['pdf', 'jpg', 'jpeg', 'png'];
+const PRESET_FILE_TYPES = [
+    'pdf', 'jpg', 'jpeg', 'png', 'webp',
+    'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx',
+    'zip', 'rar', 'txt', 'csv',
+];
+const DISALLOWED_EXTENSIONS = [
+    'php', 'phtml', 'phar', 'php3', 'php4', 'php5', 'php7', 'php8',
+    'exe', 'bat', 'cmd', 'com', 'msi', 'sh', 'bash',
+    'js', 'mjs', 'vbs', 'vbe', 'wsf', 'hta', 'html', 'htm', 'svg',
+];
 
 const props = defineProps<{
     requirements: any;
@@ -46,28 +63,85 @@ const columns = [
     { key: 'nama_syarat', label: 'Nama Syarat', sortable: true },
     { key: 'prodi', label: 'Berlaku Untuk', sortable: true },
     { key: 'is_upload_required', label: 'Wajib Upload', sortable: true, align: 'center' as const },
+    { key: 'allowed_file_types_label', label: 'Tipe & Ukuran File', sortable: false },
     { key: 'is_active', label: 'Status', sortable: true, align: 'center' as const },
     { key: 'aksi', label: 'Aksi', align: 'right' as const },
 ];
 
 const showModal = ref(false);
 const editingItem = ref<Requirement | null>(null);
+const customExtension = ref('');
+const customExtensionError = ref('');
 
 const form = useForm({
     program_studi_id: null as number | null,
     nama_syarat: '',
     deskripsi: '',
     is_upload_required: false,
+    allowed_file_types: [...DEFAULT_FILE_TYPES] as string[],
+    max_file_size: 2048,
     is_active: true,
 });
 
+const maxSizeMb = computed({
+    get: () => Number((form.max_file_size / 1024).toFixed(2)),
+    set: (val: number) => {
+        const parsed = Number(val);
+        if (!Number.isNaN(parsed) && parsed > 0) {
+            form.max_file_size = Math.round(parsed * 1024);
+        }
+    },
+});
+
+const customSelectedTypes = computed(() =>
+    form.allowed_file_types.filter((ext) => !PRESET_FILE_TYPES.includes(ext))
+);
+
+const toggleFileType = (ext: string) => {
+    const idx = form.allowed_file_types.indexOf(ext);
+    if (idx > -1) {
+        form.allowed_file_types.splice(idx, 1);
+    } else {
+        form.allowed_file_types.push(ext);
+    }
+};
+
+const applyPreset = (types: string[]) => {
+    form.allowed_file_types = [...types];
+};
+
+const addCustomExtension = () => {
+    customExtensionError.value = '';
+    const cleaned = customExtension.value.trim().toLowerCase().replace(/^\.+/, '');
+    if (!cleaned) return;
+
+    if (!/^[a-z0-9]{1,15}$/.test(cleaned)) {
+        customExtensionError.value = 'Ekstensi hanya boleh berisi huruf dan angka (maks. 15 karakter).';
+        return;
+    }
+
+    if (DISALLOWED_EXTENSIONS.includes(cleaned)) {
+        customExtensionError.value = `Ekstensi .${cleaned} tidak diizinkan demi keamanan.`;
+        return;
+    }
+
+    if (!form.allowed_file_types.includes(cleaned)) {
+        form.allowed_file_types.push(cleaned);
+    }
+    customExtension.value = '';
+};
+
 const resetForm = () => {
     form.clearErrors();
+    customExtension.value = '';
+    customExtensionError.value = '';
     form.defaults({
         program_studi_id: null,
         nama_syarat: '',
         deskripsi: '',
         is_upload_required: false,
+        allowed_file_types: [...DEFAULT_FILE_TYPES],
+        max_file_size: 2048,
         is_active: true,
     });
     form.reset();
@@ -75,6 +149,8 @@ const resetForm = () => {
     form.nama_syarat = '';
     form.deskripsi = '';
     form.is_upload_required = false;
+    form.allowed_file_types = [...DEFAULT_FILE_TYPES];
+    form.max_file_size = 2048;
     form.is_active = true;
 };
 
@@ -87,10 +163,16 @@ const openCreateModal = () => {
 const openEditModal = (item: Requirement) => {
     editingItem.value = item;
     form.clearErrors();
+    customExtension.value = '';
+    customExtensionError.value = '';
     form.program_studi_id = item.program_studi_id;
     form.nama_syarat = item.nama_syarat;
     form.deskripsi = item.deskripsi || '';
     form.is_upload_required = item.is_upload_required;
+    form.allowed_file_types = item.allowed_file_types?.length
+        ? [...item.allowed_file_types]
+        : [...DEFAULT_FILE_TYPES];
+    form.max_file_size = item.max_file_size || 2048;
     form.is_active = item.is_active;
     showModal.value = true;
 };
@@ -98,17 +180,25 @@ const openEditModal = (item: Requirement) => {
 const closeModal = () => {
     showModal.value = false;
     editingItem.value = null;
+    customExtension.value = '';
+    customExtensionError.value = '';
     form.reset();
 };
 
 const submit = () => {
     if (editingItem.value) {
         form.put(`/admin/yudisium/requirements/${editingItem.value.id}`, {
-            onSuccess: () => closeModal(),
+            onSuccess: () => {
+                toast.success('Syarat Yudisium berhasil diperbarui');
+                closeModal();
+            },
         });
     } else {
         form.post('/admin/yudisium/requirements', {
-            onSuccess: () => closeModal(),
+            onSuccess: () => {
+                toast.success('Syarat Yudisium berhasil ditambahkan');
+                closeModal();
+            },
         });
     }
 };
@@ -165,6 +255,24 @@ const deleteItem = (id: number) => {
                 </span>
             </template>
 
+            <template #cell-allowed_file_types_label="{ row }">
+                <div class="flex flex-col gap-1">
+                    <div class="flex flex-wrap gap-1">
+                        <span
+                            v-for="ext in row.allowed_file_types"
+                            :key="ext"
+                            class="px-1.5 py-0.5 text-[10px] font-mono font-semibold uppercase rounded bg-slate-100 text-slate-700 border border-slate-200"
+                        >
+                            .{{ ext }}
+                        </span>
+                    </div>
+                    <span class="text-[11px] text-slate-500">
+                        Maks. {{ row.max_file_size_label }}
+                        <span v-if="!row.is_upload_required" class="text-slate-400">(opsional)</span>
+                    </span>
+                </div>
+            </template>
+
             <template #cell-is_active="{ value }">
                 <span
                     :class="value ? 'bg-emerald-100 text-emerald-800 border-emerald-200' : 'bg-gray-100 text-gray-800 border-gray-200'"
@@ -201,8 +309,8 @@ const deleteItem = (id: number) => {
 
     <!-- Modal -->
     <div v-if="showModal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-        <div class="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden">
-            <div class="p-6 border-b flex items-center justify-between bg-slate-50">
+        <div class="bg-white rounded-xl shadow-xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="p-6 border-b flex items-center justify-between bg-slate-50 shrink-0">
                 <h2 class="text-lg font-bold text-slate-900">{{ editingItem ? 'Edit Syarat' : 'Tambah Syarat' }}</h2>
                 <button @click="closeModal" class="text-slate-400 hover:text-slate-600">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -210,7 +318,7 @@ const deleteItem = (id: number) => {
                     </svg>
                 </button>
             </div>
-            <form @submit.prevent="submit" class="p-6 space-y-4">
+            <form @submit.prevent="submit" class="p-6 space-y-4 overflow-y-auto">
                 <div>
                     <label class="block text-sm font-medium mb-1 text-slate-700">Berlaku Untuk</label>
                     <Select 
@@ -260,6 +368,139 @@ const deleteItem = (id: number) => {
                         />
                         <span class="text-sm font-medium text-slate-700">Wajib Upload Bukti (File)</span>
                     </label>
+                </div>
+
+                <!-- Pengaturan File Upload -->
+                <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5">
+                            <FileCheck2 class="w-4 h-4 text-primary" />
+                            <span class="text-sm font-semibold text-slate-800">Pengaturan Upload File</span>
+                        </div>
+                        <span class="text-[11px] text-slate-500">
+                            {{ form.is_upload_required ? 'Wajib diunggah' : 'Berlaku untuk upload tambahan' }}
+                        </span>
+                    </div>
+
+                    <div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                            <label class="block text-xs font-medium text-slate-600">
+                                Tipe File yang Diizinkan <span v-if="form.is_upload_required" class="text-red-500">*</span>
+                            </label>
+                            <div class="flex flex-wrap gap-1">
+                                <button
+                                    type="button"
+                                    @click="applyPreset(['pdf'])"
+                                    class="px-2 py-0.5 text-[11px] rounded border bg-white hover:bg-slate-100 text-slate-600 transition"
+                                >
+                                    PDF Saja
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="applyPreset(['jpg', 'jpeg', 'png'])"
+                                    class="px-2 py-0.5 text-[11px] rounded border bg-white hover:bg-slate-100 text-slate-600 transition"
+                                >
+                                    Gambar
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="applyPreset(['pdf', 'jpg', 'jpeg', 'png'])"
+                                    class="px-2 py-0.5 text-[11px] rounded border bg-white hover:bg-slate-100 text-slate-600 transition"
+                                >
+                                    PDF &amp; Gambar
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="applyPreset(['pdf', 'doc', 'docx'])"
+                                    class="px-2 py-0.5 text-[11px] rounded border bg-white hover:bg-slate-100 text-slate-600 transition"
+                                >
+                                    Dokumen
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap gap-1.5">
+                            <button
+                                v-for="ext in PRESET_FILE_TYPES"
+                                :key="ext"
+                                type="button"
+                                @click="toggleFileType(ext)"
+                                :class="[
+                                    'px-2.5 py-1 rounded-md text-xs font-mono font-semibold uppercase border transition',
+                                    form.allowed_file_types.includes(ext)
+                                        ? 'bg-primary text-primary-foreground border-primary shadow-xs'
+                                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                                ]"
+                            >
+                                .{{ ext }}
+                            </button>
+
+                            <button
+                                v-for="ext in customSelectedTypes"
+                                :key="ext"
+                                type="button"
+                                @click="toggleFileType(ext)"
+                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-mono font-semibold uppercase border bg-primary text-primary-foreground border-primary shadow-xs"
+                                title="Klik untuk menghapus"
+                            >
+                                .{{ ext }}
+                                <X class="w-3 h-3" />
+                            </button>
+                        </div>
+
+                        <div class="flex gap-2 mt-2.5">
+                            <input
+                                v-model="customExtension"
+                                type="text"
+                                @keydown.enter.prevent="addCustomExtension"
+                                class="flex-1 px-3 py-1.5 text-xs bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition"
+                                placeholder="Tambah ekstensi lain (misal: heic, odt, mp4)"
+                            />
+                            <button
+                                type="button"
+                                @click="addCustomExtension"
+                                class="px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-lg hover:bg-slate-100 text-slate-700 transition"
+                            >
+                                Tambah
+                            </button>
+                        </div>
+                        <p v-if="customExtensionError" class="text-red-500 text-xs mt-1">{{ customExtensionError }}</p>
+                        <p v-if="form.errors.allowed_file_types" class="text-red-500 text-xs mt-1">{{ form.errors.allowed_file_types }}</p>
+                    </div>
+
+                    <div>
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <label class="block text-xs font-medium text-slate-600">Ukuran Maksimal File (MB)</label>
+                            <div class="flex gap-1">
+                                <button
+                                    v-for="mb in [1, 2, 5, 10, 20]"
+                                    :key="mb"
+                                    type="button"
+                                    @click="maxSizeMb = mb"
+                                    :class="[
+                                        'px-2 py-0.5 text-[11px] rounded border transition',
+                                        maxSizeMb === mb
+                                            ? 'bg-primary text-primary-foreground border-primary'
+                                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                                    ]"
+                                >
+                                    {{ mb }} MB
+                                </button>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input
+                                v-model.number="maxSizeMb"
+                                type="number"
+                                min="0.5"
+                                max="50"
+                                step="0.5"
+                                class="w-28 px-3 py-1.5 text-sm bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition"
+                            />
+                            <span class="text-xs text-slate-500">MB ({{ form.max_file_size }} KB, maks. 50 MB)</span>
+                        </div>
+                        <p v-if="form.errors.max_file_size" class="text-red-500 text-xs mt-1">{{ form.errors.max_file_size }}</p>
+                    </div>
                 </div>
 
                 <div>

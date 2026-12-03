@@ -292,6 +292,9 @@ const submitReject = async () => {
                                 <TableCell>
                                     <h3 class="font-bold text-slate-800 text-[13px]">{{ req.nama_syarat }}</h3>
                                     <p v-if="req.deskripsi" class="text-[11px] text-slate-500 mt-1 line-clamp-2" :title="req.deskripsi">{{ req.deskripsi }}</p>
+                                    <p v-if="req.allowed_file_types_label" class="text-[10px] text-slate-400 mt-1">
+                                        Format: {{ req.allowed_file_types_label }} • Maks. {{ req.max_file_size_label }}
+                                    </p>
                                     
                                     <div v-if="req.catatan && req.status === 'rejected'" class="mt-2 p-2 bg-red-50 text-red-700 text-[11px] rounded border border-red-100 flex gap-1.5 items-start">
                                         <XCircle class="w-3.5 h-3.5 shrink-0 mt-0.5" />

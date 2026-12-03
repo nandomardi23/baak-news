@@ -3,6 +3,7 @@ import { Head, useForm, Link } from '@inertiajs/vue3';
 import { ref, computed } from 'vue';
 import { FileText, Upload, CheckCircle2, XCircle, ArrowLeft, Loader2, Download } from 'lucide-vue-next';
 import { Button } from '@/components/ui/button';
+import { toast } from 'vue-sonner';
 import LandingLayout from '@/layouts/LandingLayout.vue';
 
 defineOptions({ layout: LandingLayout });
@@ -12,6 +13,11 @@ interface Requirement {
     nama_syarat: string;
     deskripsi: string | null;
     is_upload_required: boolean;
+    allowed_file_types: string[];
+    accept_attr: string;
+    allowed_file_types_label: string;
+    max_file_size_kb: number;
+    max_file_size_label: string;
     status: string;
     status_label: string;
     status_badge: string;
@@ -31,6 +37,7 @@ const uploadForm = useForm({
 });
 
 const fileInputs = ref<Record<number, HTMLInputElement | null>>({});
+const requirementErrors = ref<Record<number, string>>({});
 
 const triggerUpload = (reqId: number) => {
     if (fileInputs.value[reqId]) {
@@ -38,33 +45,79 @@ const triggerUpload = (reqId: number) => {
     }
 };
 
-const handleFileSelect = (reqId: number, event: Event) => {
-    const target = event.target as HTMLInputElement;
-    if (target.files && target.files.length > 0) {
-        uploadForm.requirement_id = String(reqId);
-        uploadForm.file = target.files[0];
-        
-        uploadForm.post(`/yudisium/${props.mahasiswa.id}/submit`, {
-            preserveScroll: true,
-            onSuccess: () => {
-                uploadForm.reset();
-                if (fileInputs.value[reqId]) {
-                    fileInputs.value[reqId]!.value = ''; // Reset input
-                }
-            }
-        });
+const isExtensionAllowed = (fileName: string, allowedTypes: string[]): boolean => {
+    const ext = fileName.split('.').pop()?.toLowerCase() || '';
+    if (!ext) return false;
+    const normalized = [...allowedTypes];
+    if (normalized.includes('jpg') || normalized.includes('jpeg')) {
+        normalized.push('jpg', 'jpeg');
     }
+    return normalized.includes(ext);
+};
+
+const handleFileSelect = (req: Requirement, event: Event) => {
+    const target = event.target as HTMLInputElement;
+    if (!target.files || target.files.length === 0) return;
+
+    const file = target.files[0];
+    delete requirementErrors.value[req.id];
+
+    if (!isExtensionAllowed(file.name, req.allowed_file_types)) {
+        const msg = `Format file tidak sesuai. Format yang diizinkan: ${req.allowed_file_types_label}.`;
+        requirementErrors.value[req.id] = msg;
+        toast.error(msg);
+        target.value = '';
+        return;
+    }
+
+    if (file.size > req.max_file_size_kb * 1024) {
+        const msg = `Ukuran file melebihi batas maksimal (${req.max_file_size_label}).`;
+        requirementErrors.value[req.id] = msg;
+        toast.error(msg);
+        target.value = '';
+        return;
+    }
+
+    uploadForm.requirement_id = String(req.id);
+    uploadForm.file = file;
+
+    uploadForm.post(`/yudisium/${props.mahasiswa.id}/submit`, {
+        preserveScroll: true,
+        onSuccess: () => {
+            delete requirementErrors.value[req.id];
+            uploadForm.reset();
+            if (fileInputs.value[req.id]) {
+                fileInputs.value[req.id]!.value = '';
+            }
+            toast.success('Persyaratan yudisium berhasil diunggah.');
+        },
+        onError: (errors) => {
+            const msg = errors.file || errors.requirement_id || 'Gagal mengunggah file.';
+            requirementErrors.value[req.id] = msg;
+            toast.error(msg);
+            if (fileInputs.value[req.id]) {
+                fileInputs.value[req.id]!.value = '';
+            }
+        },
+    });
 };
 
 const submitWithoutFile = (reqId: number) => {
+    delete requirementErrors.value[reqId];
     uploadForm.requirement_id = String(reqId);
     uploadForm.file = null;
-    
+
     uploadForm.post(`/yudisium/${props.mahasiswa.id}/submit`, {
         preserveScroll: true,
         onSuccess: () => {
             uploadForm.reset();
-        }
+            toast.success('Pengajuan verifikasi berhasil dikirim.');
+        },
+        onError: (errors) => {
+            const msg = errors.file || errors.requirement_id || 'Gagal mengirim pengajuan.';
+            requirementErrors.value[reqId] = msg;
+            toast.error(msg);
+        },
     });
 };
 
@@ -145,7 +198,16 @@ const progress = computed(() => {
                                 </span>
                             </div>
                             <p v-if="req.deskripsi" class="text-sm text-slate-600">{{ req.deskripsi }}</p>
+                            <p v-if="req.status !== 'approved'" class="text-xs text-slate-500 mt-1.5">
+                                Format: <span class="font-semibold text-slate-700">{{ req.allowed_file_types_label }}</span>
+                                • Maks. <span class="font-semibold text-slate-700">{{ req.max_file_size_label }}</span>
+                            </p>
                             
+                            <div v-if="requirementErrors[req.id]" class="mt-2 p-2.5 bg-red-50 text-red-700 text-xs rounded-lg border border-red-200 flex gap-2 items-start">
+                                <XCircle class="w-4 h-4 shrink-0 mt-0.5" />
+                                <span>{{ requirementErrors[req.id] }}</span>
+                            </div>
+
                             <div v-if="req.catatan && req.status === 'rejected'" class="mt-2 p-3 bg-red-50 text-red-700 text-sm rounded-lg border border-red-100 flex gap-2">
                                 <XCircle class="w-4 h-4 shrink-0 mt-0.5" />
                                 <div>
@@ -166,8 +228,8 @@ const progress = computed(() => {
                                     type="file" 
                                     :ref="el => { if (el) fileInputs[req.id] = el as HTMLInputElement }" 
                                     class="hidden" 
-                                    accept=".pdf,.jpg,.jpeg,.png"
-                                    @change="(e) => handleFileSelect(req.id, e)"
+                                    :accept="req.accept_attr"
+                                    @change="(e) => handleFileSelect(req, e)"
                                 />
                                 
                                 <Button 
