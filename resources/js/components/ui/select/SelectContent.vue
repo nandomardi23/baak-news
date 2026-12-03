@@ -43,9 +43,9 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
     >
       <SelectViewport
         :class="cn(
-          'p-0',
+          'p-1',
           position === 'popper' &&
-            'h-(--radix-select-trigger-height) w-full min-w-(--radix-select-trigger-width)',
+            'h-(--reka-select-trigger-height) w-full min-w-(--reka-select-trigger-width)',
         )"
       >
         <slot />
