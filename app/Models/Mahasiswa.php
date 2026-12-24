@@ -16,6 +16,14 @@ class Mahasiswa extends Model
 {
     use HasFactory;
 
+    public const JENIS_DAFTAR_OPTIONS = [
+        '1' => 'Peserta didik baru',
+        '2' => 'Pindahan',
+        '14' => 'RPL Perolehan SKS',
+        '15' => 'RPL Transfer SKS',
+        '16' => 'Alih Jenjang',
+    ];
+
     protected $table = 'mahasiswa';
 
     protected $fillable = [
@@ -88,6 +96,9 @@ class Mahasiswa extends Model
         'id_prodi',
         'angkatan',
         'id_periode',
+        'id_jenis_daftar',
+        'nama_jenis_daftar',
+        'nama_jalur_daftar',
         'status_mahasiswa',
         'id_status_mahasiswa',
         'nama_status_mahasiswa',
@@ -102,6 +113,7 @@ class Mahasiswa extends Model
         'ips',
         'sks_tempuh',
         'sks_total',
+        'sks_diakui',
         'dosen_wali_id',
         'alamat_ortu',
         'rt_ortu',
@@ -118,6 +130,7 @@ class Mahasiswa extends Model
         'tanggal_lahir' => 'date',
         'ipk' => 'decimal:2',
         'sks_tempuh' => 'integer',
+        'sks_diakui' => 'integer',
     ];
 
     public function dosenWali(): BelongsTo
@@ -163,6 +176,48 @@ class Mahasiswa extends Model
     public function aktivitasKuliah(): HasMany
     {
         return $this->hasMany(AktivitasKuliah::class, 'id_registrasi_mahasiswa', 'id_registrasi_mahasiswa');
+    }
+
+    public function riwayatPendidikan(): HasOne
+    {
+        return $this->hasOne(RiwayatPendidikanMahasiswa::class, 'id_registrasi_mahasiswa', 'id_registrasi_mahasiswa');
+    }
+
+    /**
+     * Human-readable enrollment / study category (e.g. "Reguler", "RPL Perolehan SKS", "Pindahan").
+     */
+    public function getJenisPerkuliahanLabelAttribute(): ?string
+    {
+        $nama = $this->nama_jenis_daftar;
+        $id = $this->id_jenis_daftar;
+
+        if (empty($nama) && $this->relationLoaded('riwayatPendidikan')) {
+            $nama = $this->riwayatPendidikan?->nama_jenis_daftar;
+            $id = $id ?? $this->riwayatPendidikan?->id_jenis_daftar;
+        }
+
+        if (empty($nama)) {
+            return $id === '1' ? 'Reguler' : ($id ? (self::JENIS_DAFTAR_OPTIONS[$id] ?? null) : null);
+        }
+
+        if (strtolower(trim($nama)) === 'peserta didik baru') {
+            return 'Reguler';
+        }
+
+        return $nama;
+    }
+
+    public function getEffectiveSksDiakuiAttribute(): int
+    {
+        if ($this->sks_diakui !== null) {
+            return (int) $this->sks_diakui;
+        }
+
+        if ($this->relationLoaded('riwayatPendidikan')) {
+            return (int) ($this->riwayatPendidikan?->sks_diakui ?? 0);
+        }
+
+        return 0;
     }
 
     /**

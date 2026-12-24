@@ -550,10 +550,23 @@ const submitReject = async () => {
             <template #cell-mahasiswa="{ row }">
                 <div class="flex flex-col py-1">
                     <div class="font-semibold text-sm text-slate-900 mb-0.5">{{ row.nama }}</div>
-                    <div class="flex items-center gap-2 text-xs text-slate-500">
+                    <div class="flex items-center gap-2 text-xs text-slate-500 flex-wrap">
                         <span class="font-mono bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 text-slate-600">{{ row.nim }}</span>
                         <span class="text-slate-300">•</span>
                         <span class="text-slate-500">{{ row.prodi }}</span>
+                        <span
+                            v-if="row.jenis_perkuliahan"
+                            :class="[
+                                'px-1.5 py-0.5 rounded text-[10px] font-semibold border',
+                                row.jenis_perkuliahan.toLowerCase().includes('rpl')
+                                    ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                    : row.jenis_perkuliahan === 'Reguler'
+                                      ? 'bg-sky-50 text-sky-700 border-sky-200'
+                                      : 'bg-amber-50 text-amber-700 border-amber-200',
+                            ]"
+                        >
+                            {{ row.jenis_perkuliahan }}
+                        </span>
                     </div>
                 </div>
             </template>
@@ -766,10 +779,24 @@ const submitReject = async () => {
                     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 bg-white rounded-xl border border-slate-200 shadow-sm">
                         <div>
                             <h2 class="font-bold text-lg text-slate-900 mb-1">{{ reviewData.mahasiswa.nama }}</h2>
-                            <div class="flex items-center gap-2 text-sm text-slate-500">
+                            <div class="flex items-center gap-2 text-sm text-slate-500 flex-wrap">
                                 <span class="font-mono bg-slate-100 px-2 py-0.5 rounded border border-slate-200 text-slate-700">{{ reviewData.mahasiswa.nim }}</span>
                                 <span class="text-slate-300">•</span>
                                 <span>{{ reviewData.mahasiswa.prodi }}</span>
+                                <span
+                                    v-if="reviewData.mahasiswa.jenis_perkuliahan"
+                                    :class="[
+                                        'px-2 py-0.5 rounded-full text-xs font-semibold border',
+                                        reviewData.mahasiswa.jenis_perkuliahan.toLowerCase().includes('rpl')
+                                            ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                            : reviewData.mahasiswa.jenis_perkuliahan === 'Reguler'
+                                              ? 'bg-sky-50 text-sky-700 border-sky-200'
+                                              : 'bg-amber-50 text-amber-700 border-amber-200',
+                                    ]"
+                                >
+                                    {{ reviewData.mahasiswa.jenis_perkuliahan }}
+                                    <template v-if="reviewData.mahasiswa.sks_diakui > 0"> ({{ reviewData.mahasiswa.sks_diakui }} SKS Diakui)</template>
+                                </span>
                             </div>
                         </div>
 

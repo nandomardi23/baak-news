@@ -87,23 +87,36 @@ class StudentDataMapper
     {
         $records = [];
         foreach ($data as $item) {
+            $tanggalDaftar = null;
+            if (!empty($item['tanggal_daftar'])) {
+                try {
+                    $tanggalDaftar = \Carbon\Carbon::createFromFormat('d-m-Y', $item['tanggal_daftar'])->format('Y-m-d');
+                } catch (\Exception $e) {
+                    try {
+                        $tanggalDaftar = \Carbon\Carbon::parse($item['tanggal_daftar'])->format('Y-m-d');
+                    } catch (\Exception $e2) {
+                        $tanggalDaftar = null;
+                    }
+                }
+            }
+
             $records[] = [
                 'id_registrasi_mahasiswa' => $item['id_registrasi_mahasiswa'],
-                'id_mahasiswa' => $item['id_mahasiswa'],
-                'nim' => $item['nim'],
-                'nama_mahasiswa' => $item['nama_mahasiswa'],
-                'id_jenis_daftar' => $item['id_jenis_daftar'],
-                'nama_jenis_daftar' => $item['nama_jenis_daftar'],
+                'id_mahasiswa' => $item['id_mahasiswa'] ?? '',
+                'nim' => $item['nim'] ?? '',
+                'nama_mahasiswa' => $item['nama_mahasiswa'] ?? '',
+                'id_jenis_daftar' => $item['id_jenis_daftar'] ?? '',
+                'nama_jenis_daftar' => $item['nama_jenis_daftar'] ?? '',
                 'id_jalur_daftar' => $item['id_jalur_daftar'] ?? null,
                 'nama_jalur_daftar' => $item['nama_jalur_daftar'] ?? null,
-                'id_periode_masuk' => $item['id_periode_masuk'],
-                'tanggal_daftar' => $item['tanggal_daftar'],
+                'id_periode_masuk' => $item['id_periode_masuk'] ?? '',
+                'tanggal_daftar' => $tanggalDaftar,
                 'id_perguruan_tinggi_asal' => $item['id_perguruan_tinggi_asal'] ?? null,
                 'nama_perguruan_tinggi_asal' => $item['nama_perguruan_tinggi_asal'] ?? null,
                 'id_prodi_asal' => $item['id_prodi_asal'] ?? null,
                 'nama_prodi_asal' => $item['nama_prodi_asal'] ?? null,
-                'sks_diakui' => $item['sks_diakui'] ?? 0,
-                'biaya_masuk' => $item['biaya_masuk'] ?? 0,
+                'sks_diakui' => is_numeric($item['sks_diakui'] ?? null) ? (int) $item['sks_diakui'] : 0,
+                'biaya_masuk' => is_numeric($item['biaya_masuk'] ?? null) ? (float) $item['biaya_masuk'] : 0,
                 'created_at' => now(),
                 'updated_at' => now(),
             ];

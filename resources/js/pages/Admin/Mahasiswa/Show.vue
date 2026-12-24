@@ -43,6 +43,13 @@ interface Mahasiswa {
     jenjang: string | null;
     angkatan: string | null;
     status: string | null;
+    id_jenis_daftar: string | null;
+    nama_jenis_daftar: string | null;
+    jenis_perkuliahan: string | null;
+    nama_jalur_daftar: string | null;
+    sks_diakui: number;
+    perguruan_tinggi_asal: string | null;
+    prodi_asal: string | null;
     ipk: number | null;
     sks_tempuh: number | null;
     dosen_wali: string | null;
@@ -98,7 +105,7 @@ const activeTab = ref('detail');
 const isSyncing = ref(false);
 
 const syncDetail = () => {
-    if (!confirm('Update data biodata (termasmasuk orang tua) dari Neo Feeder?')) return;
+    if (!confirm('Update data biodata & riwayat pendidikan (termasuk jenis perkuliahan Reguler/RPL) dari Neo Feeder?')) return;
     
     isSyncing.value = true;
     router.post('/admin/sync/mahasiswa/detail', { 

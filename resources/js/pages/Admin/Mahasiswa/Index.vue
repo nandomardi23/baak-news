@@ -22,6 +22,8 @@ interface Mahasiswa {
     program_studi: string;
     angkatan: string;
     status: string;
+    jenis_perkuliahan: string | null;
+    sks_diakui: number;
     ipk: number | null;
     krs_count?: number;
     nilai_count?: number;
@@ -32,6 +34,7 @@ const props = defineProps<{
     mahasiswa: any;
     prodi: { id: number; nama_prodi: string }[];
     angkatanList: string[];
+    jenisDaftarList: { value: string; label: string }[];
     filters: Record<string, any>;
 }>();
 
@@ -45,6 +48,7 @@ const columns: any[] = [
     { key: 'nama', label: 'Nama Lengkap', sortable: true },
     { key: 'program_studi', label: 'Program Studi', sortable: true },
     { key: 'angkatan', label: 'Angkatan', sortable: true, align: 'center' },
+    { key: 'jenis_perkuliahan', label: 'Perkuliahan', sortable: false, align: 'center' },
     { key: 'ipk', label: 'IPK', sortable: true, align: 'center', render: (row: any) => row.ipk?.toFixed(2) || '-' },
     { key: 'status', label: 'Status', sortable: true, align: 'center' },
     { key: 'aksi', label: 'Aksi', align: 'right' },
@@ -53,17 +57,20 @@ const columns: any[] = [
 const selectedProdi = ref(props.filters.prodi ? String(props.filters.prodi) : 'all');
 const selectedStatus = ref(props.filters.status || 'all');
 const selectedAngkatan = ref(props.filters.angkatan ? String(props.filters.angkatan) : 'all');
+const selectedJenisDaftar = ref(props.filters.jenis_daftar ? String(props.filters.jenis_daftar) : 'all');
 
 const updateFilter = () => {
     // Treat null as clearing the filter, which will default to 'all' in our logic below.
     const prodiVal = selectedProdi.value || 'all';
     const statusVal = selectedStatus.value || 'all';
     const angkatanVal = selectedAngkatan.value || 'all';
+    const jenisDaftarVal = selectedJenisDaftar.value || 'all';
 
     router.get('/admin/mahasiswa', {
         prodi: prodiVal === 'all' ? undefined : prodiVal,
         status: statusVal === 'all' ? undefined : statusVal,
         angkatan: angkatanVal === 'all' ? undefined : angkatanVal,
+        jenis_daftar: jenisDaftarVal === 'all' ? undefined : jenisDaftarVal,
         search: props.filters.search,
         page: 1, // Reset to page 1 on filter change
     }, { preserveState: true, preserveScroll: true });
@@ -95,6 +102,11 @@ const statusOptions = [
     { label: 'Keluar', value: 'Keluar' }
 ];
 
+const jenisDaftarOptions = computed(() => [
+    { label: 'Semua Jenis Perkuliahan', value: 'all' },
+    ...(props.jenisDaftarList || []),
+]);
+
 const { getStatusBadge } = useStatusBadge();
 
 const handleExport = () => {
@@ -113,6 +125,10 @@ const activeFilterChips = computed(() => {
     }
     if (props.filters.status && props.filters.status !== 'all') {
         chips.push({ key: 'status', label: 'Status', valueLabel: props.filters.status });
+    }
+    if (props.filters.jenis_daftar && props.filters.jenis_daftar !== 'all') {
+        const found = (props.jenisDaftarList || []).find(j => j.value === props.filters.jenis_daftar);
+        chips.push({ key: 'jenis_daftar', label: 'Perkuliahan', valueLabel: found?.label || props.filters.jenis_daftar });
     }
     return chips;
 });
@@ -146,7 +162,7 @@ const deleteMahasiswa = (row: Mahasiswa) => {
                 :data="mahasiswa"
                 :columns="columns"
                 :search="filters.search"
-                :filters="{ prodi: filters.prodi, status: filters.status, angkatan: filters.angkatan }"
+                :filters="{ prodi: filters.prodi, status: filters.status, angkatan: filters.angkatan, jenis_daftar: filters.jenis_daftar }"
                 :active-filters="activeFilterChips"
                 :sort-field="filters.sort_field"
                 :sort-direction="filters.sort_direction"
@@ -205,7 +221,41 @@ const deleteMahasiswa = (row: Mahasiswa) => {
                                 @update:modelValue="updateFilter"
                             />
                         </div>
+
+                        <!-- Jenis Perkuliahan Filter -->
+                        <div class="space-y-2">
+                            <Label>Jenis Perkuliahan</Label>
+                            <ComboboxFilter
+                                v-model="selectedJenisDaftar"
+                                :options="jenisDaftarOptions"
+                                placeholder="Semua Jenis Perkuliahan"
+                                searchPlaceholder="Cari Reguler / RPL..."
+                                widthClass="w-full h-10"
+                                @update:modelValue="updateFilter"
+                            />
+                        </div>
                     </div>
+                </template>
+
+                <template #cell-jenis_perkuliahan="{ row }">
+                    <div v-if="row.jenis_perkuliahan" class="flex flex-col items-center gap-0.5">
+                        <span
+                            :class="[
+                                'px-2 py-0.5 rounded-full text-xs font-semibold border whitespace-nowrap',
+                                row.jenis_perkuliahan.toLowerCase().includes('rpl')
+                                    ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                    : row.jenis_perkuliahan === 'Reguler'
+                                      ? 'bg-sky-50 text-sky-700 border-sky-200'
+                                      : 'bg-amber-50 text-amber-700 border-amber-200',
+                            ]"
+                        >
+                            {{ row.jenis_perkuliahan }}
+                        </span>
+                        <span v-if="row.sks_diakui > 0" class="text-[11px] text-slate-500">
+                            {{ row.sks_diakui }} SKS diakui
+                        </span>
+                    </div>
+                    <span v-else class="text-xs text-slate-400">-</span>
                 </template>
 
                 <template #cell-status="{ value }">

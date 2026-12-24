@@ -20,6 +20,12 @@ interface Mahasiswa {
     pekerjaan_ayah: string | null;
     pekerjaan_ibu: string | null;
     dosen_wali: string | null;
+    jenis_perkuliahan?: string | null;
+    nama_jenis_daftar?: string | null;
+    nama_jalur_daftar?: string | null;
+    sks_diakui?: number;
+    perguruan_tinggi_asal?: string | null;
+    prodi_asal?: string | null;
 }
 
 const props = defineProps<{
@@ -72,6 +78,31 @@ const saveDosenWali = () => {
                             <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                             </svg>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Status Perkuliahan</label>
+                        <div class="p-2 bg-gray-50 border border-gray-200 rounded text-gray-700 flex flex-wrap items-center gap-2">
+                            <span
+                                v-if="mahasiswa.jenis_perkuliahan"
+                                :class="[
+                                    'px-2.5 py-0.5 rounded-full text-xs font-semibold border',
+                                    mahasiswa.jenis_perkuliahan.toLowerCase().includes('rpl')
+                                        ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                        : mahasiswa.jenis_perkuliahan === 'Reguler'
+                                          ? 'bg-sky-50 text-sky-700 border-sky-200'
+                                          : 'bg-amber-50 text-amber-700 border-amber-200',
+                                ]"
+                            >
+                                {{ mahasiswa.jenis_perkuliahan }}
+                            </span>
+                            <span v-else class="text-gray-400">-</span>
+                            <span v-if="mahasiswa.sks_diakui && mahasiswa.sks_diakui > 0" class="text-xs font-medium text-purple-700 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
+                                {{ mahasiswa.sks_diakui }} SKS Diakui
+                            </span>
+                            <span v-if="mahasiswa.nama_jalur_daftar" class="text-xs text-gray-500">
+                                • Jalur: {{ mahasiswa.nama_jalur_daftar }}
+                            </span>
                         </div>
                     </div>
                 </div>

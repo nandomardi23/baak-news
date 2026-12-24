@@ -22,6 +22,7 @@ const props = defineProps<{
     mahasiswa: any;
     prodi: { id: number; nama_prodi: string }[];
     dosen: { id: number; nama: string }[];
+    jenisDaftarOptions: { id_jenis_daftar: string | null; value: string; label: string }[];
 }>();
 
 setBreadcrumbs([
@@ -38,6 +39,9 @@ const form = useForm({
     program_studi_id: props.mahasiswa.program_studi_id ? String(props.mahasiswa.program_studi_id) : '',
     angkatan: props.mahasiswa.angkatan || '',
     status_mahasiswa: props.mahasiswa.status_mahasiswa || 'A',
+    nama_jenis_daftar: props.mahasiswa.nama_jenis_daftar || '',
+    nama_jalur_daftar: props.mahasiswa.nama_jalur_daftar || '',
+    sks_diakui: props.mahasiswa.sks_diakui ?? 0,
     tempat_lahir: props.mahasiswa.tempat_lahir || '',
     tanggal_lahir: props.mahasiswa.tanggal_lahir || '',
     jenis_kelamin: props.mahasiswa.jenis_kelamin || 'L',
@@ -145,6 +149,34 @@ const submit = () => {
                                 </SelectContent>
                             </Select>
                             <InputError :message="form.errors.status_mahasiswa" />
+                        </div>
+                        <div class="space-y-1.5">
+                            <Label class="text-xs font-semibold text-slate-600 uppercase tracking-wider">Jenis Perkuliahan</Label>
+                            <Select
+                                :model-value="form.nama_jenis_daftar || '__none__'"
+                                @update:model-value="(v) => form.nama_jenis_daftar = v === '__none__' ? '' : String(v)"
+                            >
+                                <SelectTrigger>
+                                    <SelectValue placeholder="Pilih Jenis Perkuliahan" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="__none__">Belum Diatur</SelectItem>
+                                    <SelectItem v-for="opt in jenisDaftarOptions" :key="opt.value" :value="opt.value">
+                                        {{ opt.label }}
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                            <InputError :message="form.errors.nama_jenis_daftar" />
+                        </div>
+                        <div class="space-y-1.5">
+                            <Label for="sks_diakui" class="text-xs font-semibold text-slate-600 uppercase tracking-wider">SKS Diakui (RPL / Pindahan)</Label>
+                            <Input id="sks_diakui" v-model.number="form.sks_diakui" type="number" min="0" max="300" class="font-mono" />
+                            <InputError :message="form.errors.sks_diakui" />
+                        </div>
+                        <div class="space-y-1.5">
+                            <Label for="nama_jalur_daftar" class="text-xs font-semibold text-slate-600 uppercase tracking-wider">Jalur Daftar</Label>
+                            <Input id="nama_jalur_daftar" v-model="form.nama_jalur_daftar" placeholder="Contoh: Mandiri / RPL" />
+                            <InputError :message="form.errors.nama_jalur_daftar" />
                         </div>
                     </div>
                 </div>

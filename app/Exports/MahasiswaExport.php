@@ -22,7 +22,7 @@ class MahasiswaExport implements FromQuery, WithHeadings, WithMapping, WithStyle
 
     public function query()
     {
-        $query = Mahasiswa::with('programStudi');
+        $query = Mahasiswa::with(['programStudi', 'riwayatPendidikan']);
 
         if ($this->prodiId) {
             $query->where('program_studi_id', $this->prodiId);
@@ -45,6 +45,8 @@ class MahasiswaExport implements FromQuery, WithHeadings, WithMapping, WithStyle
             'Tanggal Lahir',
             'Program Studi',
             'Angkatan',
+            'Jenis Perkuliahan',
+            'SKS Diakui',
             'Status',
             'Email',
             'No HP',
@@ -63,11 +65,13 @@ class MahasiswaExport implements FromQuery, WithHeadings, WithMapping, WithStyle
             $mahasiswa->tanggal_lahir?->format('d-m-Y') ?? '-',
             $mahasiswa->programStudi?->nama_prodi ?? '-',
             $mahasiswa->angkatan ?? '-',
+            $mahasiswa->jenis_perkuliahan_label ?? '-',
+            $mahasiswa->effective_sks_diakui,
             $mahasiswa->status_mahasiswa ?? '-',
             $mahasiswa->email ?? '-',
             $mahasiswa->no_hp ?? '-',
             $mahasiswa->ipk ?? '-',
-            $mahasiswa->total_sks_diambil ?? '-',
+            $mahasiswa->sks_tempuh ?? '-',
         ];
     }
 

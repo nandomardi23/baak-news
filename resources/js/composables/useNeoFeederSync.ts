@@ -49,6 +49,7 @@ export function useNeoFeederSync() {
         matakuliah: { loading: false, result: null }, // Renamed from matkul
         mahasiswa: { loading: false, result: null },
         biodata: { loading: false, result: null },
+        riwayatpendidikan: { loading: false, result: null },
         aktivitas: { loading: false, result: null }, // Renamed from akm
         krs: { loading: false, result: null },
         nilai: { loading: false, result: null },
@@ -72,6 +73,7 @@ export function useNeoFeederSync() {
         'matakuliah': { url: 'matakuliah', limit: 100, label: 'Mata Kuliah' },
         'mahasiswa': { url: 'mahasiswa', limit: 100, label: 'Mahasiswa' },
         'biodata': { url: 'biodata', limit: 100, label: 'Biodata Mahasiswa' },
+        'riwayatpendidikan': { url: 'mahasiswa-detail', limit: 200, label: 'Riwayat Pendidikan' },
         'aktivitas': { url: 'aktivitas', limit: 100, label: 'Aktivitas Kuliah' },
         'krs': { url: 'krs', limit: 1000, label: 'KRS / Peserta Kelas' },
         'nilai': { url: 'nilai', limit: 100, label: 'Nilai Perkuliahan' },

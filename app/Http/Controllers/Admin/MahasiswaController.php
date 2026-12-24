@@ -40,7 +40,8 @@ class MahasiswaController extends Controller
             'mahasiswa' => $mahasiswa,
             'prodi' => ProgramStudi::active()->orderBy('nama_prodi')->get(['id', 'nama_prodi']),
             'angkatanList' => $this->getAngkatanList(),
-            'filters' => $request->only(['search', 'prodi', 'status', 'angkatan', 'sort_field', 'sort_direction']),
+            'jenisDaftarList' => $this->getJenisDaftarFilterList(),
+            'filters' => $request->only(['search', 'prodi', 'status', 'angkatan', 'jenis_daftar', 'sort_field', 'sort_direction']),
         ]);
     }
 
@@ -49,7 +50,7 @@ class MahasiswaController extends Controller
         // Note: Auto-sync KRS telah dimatikan dari sini karena menyebabkan halaman diload sangat lambat (memanggil API PDDikti secara sinkron).
         // Gunakan tombol 'Sync KRS' secara manual di UI jika data krs belum ada.
 
-        $mahasiswa->load(['programStudi', 'dosenWali', 'nilai.mataKuliah', 'nilai.tahunAkademik', 'krs.details.mataKuliah', 'krs.details.dosen', 'krs.tahunAkademik', 'krs.details.kelasKuliah.dosenPengajar']);
+        $mahasiswa->load(['programStudi', 'dosenWali', 'riwayatPendidikan', 'nilai.mataKuliah', 'nilai.tahunAkademik', 'krs.details.mataKuliah', 'krs.details.dosen', 'krs.tahunAkademik', 'krs.details.kelasKuliah.dosenPengajar']);
 
         return Inertia::render('Admin/Mahasiswa/Show', [
             'mahasiswa' => $this->transformShowData($mahasiswa),
@@ -71,6 +72,7 @@ class MahasiswaController extends Controller
         return Inertia::render('Admin/Mahasiswa/Create', [
             'prodi' => $prodi,
             'dosen' => $dosen,
+            'jenisDaftarOptions' => $this->getJenisDaftarOptions(),
         ]);
     }
 
@@ -83,6 +85,10 @@ class MahasiswaController extends Controller
             'program_studi_id' => 'required|exists:program_studi,id',
             'angkatan' => 'required|string|max:4',
             'status_mahasiswa' => 'required|string|max:1',
+            'id_jenis_daftar' => 'nullable|string|max:20',
+            'nama_jenis_daftar' => 'nullable|string|max:100',
+            'nama_jalur_daftar' => 'nullable|string|max:100',
+            'sks_diakui' => 'nullable|integer|min:0|max:300',
             'tempat_lahir' => 'nullable|string|max:100',
             'tanggal_lahir' => 'nullable|date',
             'jenis_kelamin' => 'nullable|in:L,P',
@@ -93,6 +99,7 @@ class MahasiswaController extends Controller
             'dosen_wali_id' => 'nullable|exists:dosen,id',
         ]);
 
+        $validated = $this->normalizeJenisDaftar($validated);
         $validated['id_mahasiswa'] = \Illuminate\Support\Str::uuid()->toString();
         $validated['nama_mahasiswa'] = $validated['nama'];
         
@@ -103,6 +110,7 @@ class MahasiswaController extends Controller
 
     public function edit(Mahasiswa $mahasiswa): Response
     {
+        $mahasiswa->loadMissing('riwayatPendidikan');
         $prodi = ProgramStudi::active()->orderBy('nama_prodi')->get(['id', 'nama_prodi']);
         $dosen = \App\Models\Dosen::select('id', 'nama', 'gelar_depan', 'gelar_belakang')->orderBy('nama')->get()->map(fn($d) => [
             'id' => $d->id,
@@ -112,17 +120,22 @@ class MahasiswaController extends Controller
         // Format date for input type="date"
         $mahasiswaArray = $mahasiswa->toArray();
         $mahasiswaArray['tanggal_lahir'] = $mahasiswa->tanggal_lahir ? $mahasiswa->tanggal_lahir->format('Y-m-d') : null;
+        $mahasiswaArray['nama_jenis_daftar'] = $mahasiswa->nama_jenis_daftar ?? $mahasiswa->riwayatPendidikan?->nama_jenis_daftar;
+        $mahasiswaArray['id_jenis_daftar'] = $mahasiswa->id_jenis_daftar ?? $mahasiswa->riwayatPendidikan?->id_jenis_daftar;
+        $mahasiswaArray['nama_jalur_daftar'] = $mahasiswa->nama_jalur_daftar ?? $mahasiswa->riwayatPendidikan?->nama_jalur_daftar;
+        $mahasiswaArray['sks_diakui'] = $mahasiswa->sks_diakui ?? $mahasiswa->riwayatPendidikan?->sks_diakui;
 
         return Inertia::render('Admin/Mahasiswa/Edit', [
             'mahasiswa' => $mahasiswaArray,
             'prodi' => $prodi,
             'dosen' => $dosen,
+            'jenisDaftarOptions' => $this->getJenisDaftarOptions($mahasiswaArray['nama_jenis_daftar']),
         ]);
     }
 
     public function update(Request $request, Mahasiswa $mahasiswa): \Illuminate\Http\RedirectResponse
     {
-        $validated = $this->validateUpdate($request, $mahasiswa);
+        $validated = $this->normalizeJenisDaftar($this->validateUpdate($request, $mahasiswa));
 
         if (isset($validated['nama'])) {
             $validated['nama_mahasiswa'] = $validated['nama'];
@@ -138,7 +151,7 @@ class MahasiswaController extends Controller
         $query = Mahasiswa::query()
             ->select('mahasiswa.*')
             ->leftJoin('program_studi', 'mahasiswa.program_studi_id', '=', 'program_studi.id')
-            ->with('programStudi')
+            ->with(['programStudi', 'riwayatPendidikan'])
             ->withCount(['krs', 'nilai', 'suratPengajuan']);
 
         if ($request->filled('prodi')) {
@@ -151,6 +164,18 @@ class MahasiswaController extends Controller
 
         if ($request->filled('angkatan')) {
             $query->where('mahasiswa.angkatan', $request->angkatan);
+        }
+
+        if ($request->filled('jenis_daftar') && $request->jenis_daftar !== 'all') {
+            $jenisDaftar = $request->jenis_daftar;
+            if (strtolower($jenisDaftar) === 'reguler') {
+                $query->where(function ($q) {
+                    $q->where('mahasiswa.nama_jenis_daftar', 'Peserta didik baru')
+                        ->orWhere('mahasiswa.id_jenis_daftar', '1');
+                });
+            } else {
+                $query->where('mahasiswa.nama_jenis_daftar', $jenisDaftar);
+            }
         }
 
         if ($request->sort_field === 'program_studi') {
@@ -169,6 +194,8 @@ class MahasiswaController extends Controller
             'program_studi' => $item->programStudi?->nama_prodi,
             'angkatan' => $item->angkatan,
             'status' => $item->status_text,
+            'jenis_perkuliahan' => $item->jenis_perkuliahan_label,
+            'sks_diakui' => $item->effective_sks_diakui,
             'ipk' => $item->ipk !== null ? (float) $item->ipk : null,
             'krs_count' => $item->krs_count ?? 0,
             'nilai_count' => $item->nilai_count ?? 0,
@@ -208,6 +235,13 @@ class MahasiswaController extends Controller
             'jenjang' => $mahasiswa->programStudi?->jenjang,
             'angkatan' => $mahasiswa->angkatan,
             'status' => $mahasiswa->status_mahasiswa,
+            'id_jenis_daftar' => $mahasiswa->id_jenis_daftar ?? $mahasiswa->riwayatPendidikan?->id_jenis_daftar,
+            'nama_jenis_daftar' => $mahasiswa->nama_jenis_daftar ?? $mahasiswa->riwayatPendidikan?->nama_jenis_daftar,
+            'jenis_perkuliahan' => $mahasiswa->jenis_perkuliahan_label,
+            'nama_jalur_daftar' => $mahasiswa->nama_jalur_daftar ?? $mahasiswa->riwayatPendidikan?->nama_jalur_daftar,
+            'sks_diakui' => $mahasiswa->effective_sks_diakui,
+            'perguruan_tinggi_asal' => $mahasiswa->riwayatPendidikan?->nama_perguruan_tinggi_asal,
+            'prodi_asal' => $mahasiswa->riwayatPendidikan?->nama_prodi_asal,
             'ipk' => $mahasiswa->ipk !== null ? (float) $mahasiswa->ipk : null,
             'sks_tempuh' => $mahasiswa->sks_tempuh,
             'dosen_wali' => $mahasiswa->dosenWali?->nama_lengkap ?? $mahasiswa->dosenWali?->nama,
@@ -283,6 +317,10 @@ class MahasiswaController extends Controller
             'program_studi_id' => 'sometimes|required|exists:program_studi,id',
             'angkatan' => 'sometimes|required|string|max:4',
             'status_mahasiswa' => 'sometimes|required|string|max:1',
+            'id_jenis_daftar' => 'nullable|string|max:20',
+            'nama_jenis_daftar' => 'nullable|string|max:100',
+            'nama_jalur_daftar' => 'nullable|string|max:100',
+            'sks_diakui' => 'nullable|integer|min:0|max:300',
             'tempat_lahir' => 'nullable|string|max:100',
             'tanggal_lahir' => 'nullable|date',
             'jenis_kelamin' => 'nullable|in:L,P',
@@ -292,6 +330,59 @@ class MahasiswaController extends Controller
             'alamat' => 'nullable|string',
             'dosen_wali_id' => 'nullable|exists:dosen,id',
         ]);
+    }
+
+    private function normalizeJenisDaftar(array $validated): array
+    {
+        if (array_key_exists('nama_jenis_daftar', $validated) && !empty($validated['nama_jenis_daftar'])) {
+            $matchedId = array_search($validated['nama_jenis_daftar'], Mahasiswa::JENIS_DAFTAR_OPTIONS, true);
+            if ($matchedId !== false && empty($validated['id_jenis_daftar'])) {
+                $validated['id_jenis_daftar'] = (string) $matchedId;
+            }
+        } elseif (!empty($validated['id_jenis_daftar']) && isset(Mahasiswa::JENIS_DAFTAR_OPTIONS[$validated['id_jenis_daftar']])) {
+            $validated['nama_jenis_daftar'] = Mahasiswa::JENIS_DAFTAR_OPTIONS[$validated['id_jenis_daftar']];
+        }
+
+        return $validated;
+    }
+
+    private function getJenisDaftarOptions(?string $currentValue = null): array
+    {
+        $options = collect(Mahasiswa::JENIS_DAFTAR_OPTIONS)->map(fn ($nama, $id) => [
+            'id_jenis_daftar' => (string) $id,
+            'value' => $nama,
+            'label' => $nama === 'Peserta didik baru' ? 'Reguler (Peserta didik baru)' : $nama,
+        ])->values()->all();
+
+        $existingValues = array_column($options, 'value');
+        if ($currentValue && !in_array($currentValue, $existingValues, true)) {
+            $options[] = [
+                'id_jenis_daftar' => null,
+                'value' => $currentValue,
+                'label' => $currentValue,
+            ];
+        }
+
+        return $options;
+    }
+
+    private function getJenisDaftarFilterList(): array
+    {
+        $fromDb = Mahasiswa::whereNotNull('nama_jenis_daftar')
+            ->where('nama_jenis_daftar', '!=', '')
+            ->distinct()
+            ->pluck('nama_jenis_daftar')
+            ->all();
+
+        $merged = collect(array_values(Mahasiswa::JENIS_DAFTAR_OPTIONS))
+            ->merge($fromDb)
+            ->unique()
+            ->values();
+
+        return $merged->map(fn ($nama) => [
+            'value' => $nama === 'Peserta didik baru' ? 'reguler' : $nama,
+            'label' => $nama === 'Peserta didik baru' ? 'Reguler' : $nama,
+        ])->all();
     }
 
     public function destroy(Mahasiswa $mahasiswa): \Illuminate\Http\RedirectResponse

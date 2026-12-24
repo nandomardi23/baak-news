@@ -23,6 +23,7 @@ setBreadcrumbs([
 const props = defineProps<{
     prodi: { id: number; nama_prodi: string }[];
     dosen: { id: number; nama: string }[];
+    jenisDaftarOptions: { id_jenis_daftar: string | null; value: string; label: string }[];
 }>();
 
 const form = useForm({
@@ -32,6 +33,9 @@ const form = useForm({
     program_studi_id: null as number | null,
     angkatan: new Date().getFullYear().toString(),
     status_mahasiswa: 'A',
+    nama_jenis_daftar: 'Peserta didik baru',
+    nama_jalur_daftar: '',
+    sks_diakui: 0,
     tempat_lahir: '',
     tanggal_lahir: '',
     jenis_kelamin: 'L',
@@ -120,6 +124,29 @@ const submit = () => {
                             </SelectContent>
                         </Select>
                         <InputError :message="form.errors.status_mahasiswa" />
+                    </div>
+                    <div class="space-y-2">
+                        <Label>Jenis Perkuliahan</Label>
+                        <Select
+                            :model-value="form.nama_jenis_daftar || '__none__'"
+                            @update:model-value="(v) => form.nama_jenis_daftar = v === '__none__' ? '' : String(v)"
+                        >
+                            <SelectTrigger>
+                                <SelectValue placeholder="Pilih Jenis Perkuliahan" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="__none__">Belum Diatur</SelectItem>
+                                <SelectItem v-for="opt in jenisDaftarOptions" :key="opt.value" :value="opt.value">
+                                    {{ opt.label }}
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
+                        <InputError :message="form.errors.nama_jenis_daftar" />
+                    </div>
+                    <div class="space-y-2">
+                        <Label for="sks_diakui">SKS Diakui (RPL / Pindahan)</Label>
+                        <Input id="sks_diakui" v-model.number="form.sks_diakui" type="number" min="0" max="300" />
+                        <InputError :message="form.errors.sks_diakui" />
                     </div>
                 </CardContent>
             </Card>

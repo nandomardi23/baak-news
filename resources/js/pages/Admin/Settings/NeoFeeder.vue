@@ -49,7 +49,7 @@ const syncOrder = [
     // Langkah 1: Data Master (Pondasi)
     'referensi', 'wilayah', 'prodi', 'semester', 'dosen', 'mahasiswa',
     // Langkah 2: Struktur Pendidikan
-    'kurikulum', 'matakuliah', 'biodata',
+    'kurikulum', 'matakuliah', 'biodata', 'riwayatpendidikan',
     // Langkah 3: Perkuliahan (Kritikal)
     'kelaskuliah', 'dosenpengajar', 'krs',
     // Langkah 4: Hasil & Aktivitas Tambahan
@@ -241,6 +241,13 @@ const syncTypes = [
         color: 'from-pink-500 to-rose-500',
     },
     {
+        type: 'riwayatpendidikan',
+        label: 'Riwayat Pendidikan',
+        description: 'Jenis daftar (Reguler / RPL Perolehan SKS), jalur & SKS diakui',
+        icon: '🪪',
+        color: 'from-purple-500 to-indigo-500',
+    },
+    {
         type: 'kelaskuliah',
         label: 'Kelas Kuliah',
         description: 'Data kelas kuliah per semester',
@@ -327,8 +334,8 @@ const syncGroups = [
     },
     {
         title: 'Langkah 2: Struktur & Detail',
-        description: 'Mapping kurikulum dan biodata lengkap',
-        types: ['kurikulum', 'matakuliah', 'biodata']
+        description: 'Mapping kurikulum, biodata lengkap, dan riwayat pendidikan (Reguler / RPL)',
+        types: ['kurikulum', 'matakuliah', 'biodata', 'riwayatpendidikan']
     },
     {
         title: 'Langkah 3: Perkuliahan',

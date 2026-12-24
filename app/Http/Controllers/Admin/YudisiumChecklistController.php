@@ -60,7 +60,7 @@ class YudisiumChecklistController extends Controller
     {
         $q = trim((string) $request->input('q', ''));
 
-        $results = Mahasiswa::with('programStudi')
+        $results = Mahasiswa::with(['programStudi', 'riwayatPendidikan'])
             ->when($q !== '', fn ($query) => $query->search($q))
             ->orderBy('nama')
             ->take(20)
@@ -71,6 +71,7 @@ class YudisiumChecklistController extends Controller
                 'nama' => $m->nama,
                 'prodi' => $m->programStudi?->nama_prodi,
                 'jenjang' => $m->programStudi?->jenjang,
+                'jenis_perkuliahan' => $m->jenis_perkuliahan_label,
                 'default_jenis_ta' => MahasiswaYudisium::inferJenisTugasAkhir($m->programStudi?->jenjang),
             ]);
 
@@ -79,7 +80,7 @@ class YudisiumChecklistController extends Controller
 
     public function show(Request $request, Mahasiswa $mahasiswa): JsonResponse
     {
-        $mahasiswa->loadMissing('programStudi');
+        $mahasiswa->loadMissing(['programStudi', 'riwayatPendidikan']);
 
         $yudisiumQuery = $mahasiswa->yudisiums()
             ->with(['tahunAkademik', 'processedBy', 'dosens.dosen']);
@@ -191,6 +192,7 @@ class YudisiumChecklistController extends Controller
     {
         $query = Mahasiswa::with([
             'programStudi',
+            'riwayatPendidikan',
             'yudisiumChecklists',
             'yudisiums' => fn ($q) => $q->with(['tahunAkademik', 'dosens.dosen'])->latest('id'),
         ])->where(function ($q) {
@@ -253,6 +255,8 @@ class YudisiumChecklistController extends Controller
             'nim' => $mhs->nim,
             'nama' => $mhs->nama,
             'prodi' => $mhs->programStudi?->nama_prodi,
+            'jenis_perkuliahan' => $mhs->jenis_perkuliahan_label,
+            'sks_diakui' => $mhs->effective_sks_diakui,
             'periode' => $yudisium?->tahunAkademik?->nama_semester,
             'jenis_tugas_akhir' => $yudisium?->jenis_tugas_akhir,
             'judul_id' => $yudisium?->judul_id,
@@ -305,6 +309,8 @@ class YudisiumChecklistController extends Controller
             'nama' => $mahasiswa->nama,
             'prodi' => $mahasiswa->programStudi?->nama_prodi,
             'jenjang' => $mahasiswa->programStudi?->jenjang,
+            'jenis_perkuliahan' => $mahasiswa->jenis_perkuliahan_label,
+            'sks_diakui' => $mahasiswa->effective_sks_diakui,
             'progress' => $progress,
             'approved_count' => $approvedCount,
             'total_requirements' => $totalRequirements,

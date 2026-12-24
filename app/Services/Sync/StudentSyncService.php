@@ -64,6 +64,13 @@ class StudentSyncService extends BaseSyncService
                     }
                 }
             }
+
+            // Populate jenis daftar & SKS diakui from existing riwayat_pendidikan_mahasiswa if already synced
+            $regIds = collect($records)->pluck('id_registrasi_mahasiswa')->filter()->values()->all();
+            if (!empty($regIds)) {
+                $riwayatRows = RiwayatPendidikanMahasiswa::whereIn('id_registrasi_mahasiswa', $regIds)->get()->toArray();
+                $this->applyRiwayatPendidikanToMahasiswa($riwayatRows);
+            }
         }
 
         return $this->buildPaginatedResult($batchCount, $synced, $errors, $totalAll, $offset, $limit);
@@ -216,10 +223,109 @@ class StudentSyncService extends BaseSyncService
                 'biaya_masuk',
                 'updated_at'
             ]);
+
+            $this->applyRiwayatPendidikanToMahasiswa($records);
             $synced = count($records);
         }
 
         return $this->buildPaginatedResult($batchCount, $synced, $errors, $totalAll, $offset, $limit);
+    }
+
+    /**
+     * Sync biodata & riwayat pendidikan (jenis daftar / RPL / SKS diakui) for a single student.
+     */
+    public function syncSingleStudentDetail(Mahasiswa $mahasiswa): array
+    {
+        $riwayatSynced = false;
+        $biodataSynced = false;
+
+        $filter = !empty($mahasiswa->id_registrasi_mahasiswa)
+            ? "id_registrasi_mahasiswa='{$mahasiswa->id_registrasi_mahasiswa}'"
+            : "nim='{$mahasiswa->nim}'";
+
+        $riwayatRes = $this->neoFeeder->getRiwayatPendidikanMahasiswa(10, 0, $filter);
+        $riwayatData = $riwayatRes['data'] ?? [];
+
+        if (!empty($riwayatData)) {
+            $records = StudentDataMapper::mapRiwayatPendidikan($riwayatData);
+            $this->batchUpsert(RiwayatPendidikanMahasiswa::class, $records, ['id_registrasi_mahasiswa'], [
+                'id_mahasiswa',
+                'nim',
+                'nama_mahasiswa',
+                'id_jenis_daftar',
+                'nama_jenis_daftar',
+                'id_jalur_daftar',
+                'nama_jalur_daftar',
+                'id_periode_masuk',
+                'tanggal_daftar',
+                'id_perguruan_tinggi_asal',
+                'nama_perguruan_tinggi_asal',
+                'id_prodi_asal',
+                'nama_prodi_asal',
+                'sks_diakui',
+                'biaya_masuk',
+                'updated_at',
+            ]);
+            $this->applyRiwayatPendidikanToMahasiswa($records);
+            $riwayatSynced = true;
+        }
+
+        if (!empty($mahasiswa->id_mahasiswa)) {
+            $bioRes = $this->neoFeeder->getBiodataMahasiswa($mahasiswa->id_mahasiswa, 10, 0);
+            $bioData = $bioRes['data'] ?? [];
+            if (!empty($bioData[0])) {
+                $this->updateMahasiswaBiodata($mahasiswa->fresh() ?? $mahasiswa, $bioData[0]);
+                $biodataSynced = true;
+            }
+        }
+
+        return [
+            'riwayat_synced' => $riwayatSynced,
+            'biodata_synced' => $biodataSynced,
+        ];
+    }
+
+    /**
+     * Propagate jenis pendaftaran, jalur daftar, and SKS diakui onto mahasiswa rows in batch.
+     *
+     * @param  array<int, array<string, mixed>>  $records
+     */
+    private function applyRiwayatPendidikanToMahasiswa(array $records): void
+    {
+        if (empty($records)) {
+            return;
+        }
+
+        $regIds = collect($records)->pluck('id_registrasi_mahasiswa')->filter()->unique()->values()->all();
+        $nims = collect($records)->pluck('nim')->filter()->unique()->values()->all();
+
+        $byRegId = !empty($regIds)
+            ? Mahasiswa::whereIn('id_registrasi_mahasiswa', $regIds)->get()->keyBy('id_registrasi_mahasiswa')
+            : collect();
+        $byNim = !empty($nims)
+            ? Mahasiswa::whereIn('nim', $nims)->get()->keyBy('nim')
+            : collect();
+
+        foreach ($records as $record) {
+            $mahasiswa = null;
+            if (!empty($record['id_registrasi_mahasiswa'])) {
+                $mahasiswa = $byRegId->get($record['id_registrasi_mahasiswa']);
+            }
+            if (!$mahasiswa && !empty($record['nim'])) {
+                $mahasiswa = $byNim->get($record['nim']);
+            }
+
+            if (!$mahasiswa) {
+                continue;
+            }
+
+            $mahasiswa->update([
+                'id_jenis_daftar' => $record['id_jenis_daftar'] ?? $mahasiswa->id_jenis_daftar,
+                'nama_jenis_daftar' => $record['nama_jenis_daftar'] ?? $mahasiswa->nama_jenis_daftar,
+                'nama_jalur_daftar' => $record['nama_jalur_daftar'] ?? $mahasiswa->nama_jalur_daftar,
+                'sks_diakui' => isset($record['sks_diakui']) ? (int) $record['sks_diakui'] : $mahasiswa->sks_diakui,
+            ]);
+        }
     }
     public function getCountMahasiswa(): int
     {
