@@ -35,11 +35,15 @@ interface KelasKuliah {
 const props = defineProps<{
     kelasKuliah: any;
     prodiList: Record<string, string>;
-    semesterList: { id: string | number; nama_semester: string }[];
+    semesterList: { id: string | number; nama_semester: string; is_active?: boolean }[];
+    activeSemesterId?: string | null;
+    activeSemesterLabel?: string | null;
     filters: {
         search?: string;
         prodi?: string;
         semester?: string;
+        sort_field?: string;
+        sort_direction?: 'asc' | 'desc';
     };
 }>();
 
@@ -58,7 +62,10 @@ const prodiOptions = computed(() => {
 const semesterOptions = computed(() => {
     return [
         { label: 'Semua Semester', value: 'all' },
-        ...props.semesterList.map(sem => ({ label: sem.nama_semester, value: String(sem.id) }))
+        ...props.semesterList.map(sem => ({
+            label: sem.is_active ? `${sem.nama_semester} (Aktif)` : sem.nama_semester,
+            value: String(sem.id),
+        }))
     ];
 });
 
@@ -70,9 +77,18 @@ const columns = [
     { key: 'sks', label: 'SKS', sortable: true, align: 'center' as const },
     { key: 'peserta_kapasitas', label: 'Peserta / Kapasitas', sortable: false, align: 'center' as const },
     { key: 'prodi', label: 'Program Studi', sortable: false },
-    { key: 'semester', label: 'Semester', sortable: false },
+    { key: 'id_semester', label: 'Semester', sortable: true },
     { key: 'actions', label: 'Aksi', align: 'center' as const },
 ];
+
+const updateFilter = (key: 'prodi' | 'semester', val: string | number | null) => {
+    const nextValue = val === null || val === '' ? (key === 'semester' ? 'all' : undefined) : String(val);
+    router.get('/admin/kelas-kuliah', {
+        ...props.filters,
+        [key]: key === 'prodi' && nextValue === 'all' ? undefined : nextValue,
+        page: 1,
+    }, { preserveState: true, preserveScroll: true });
+};
 
 // -- Dialogs --
 import { useConfirmDelete } from '@/composables/useConfirmDelete';
@@ -94,7 +110,11 @@ const activeFilterChips = computed(() => {
         const label = props.prodiList[props.filters.prodi];
         if (label) chips.push({ key: 'prodi', label: 'Prodi', valueLabel: String(label) });
     }
-    if (props.filters.semester && props.filters.semester !== 'all') {
+    if (
+        props.filters.semester &&
+        props.filters.semester !== 'all' &&
+        props.filters.semester !== props.activeSemesterId
+    ) {
         const label = props.semesterList.find(s => String(s.id) === String(props.filters.semester))?.nama_semester;
         if (label) chips.push({ key: 'semester', label: 'Semester', valueLabel: label });
     }
@@ -125,10 +145,23 @@ const activeFilterChips = computed(() => {
                 :data="kelasKuliah"
                 :columns="columns"
                 :search="filters.search"
-                :filters="{ prodi: filters.prodi, semester: filters.semester }"
+                :filters="{ prodi: filters.prodi, semester: filters.semester === activeSemesterId ? undefined : filters.semester }"
+                :sort-field="filters.sort_field"
+                :sort-direction="filters.sort_direction"
                 :active-filters="activeFilterChips"
-                title="Filter Data Kelas Kuliah"
+                title="Data Kelas Kuliah"
             >
+                <template #actions>
+                    <ComboboxFilter
+                        :model-value="filters.semester || 'all'"
+                        :options="semesterOptions"
+                        placeholder="Pilih Semester"
+                        searchPlaceholder="Cari Semester..."
+                        widthClass="w-56 h-9"
+                        @update:model-value="(val) => updateFilter('semester', val)"
+                    />
+                </template>
+
                 <template #filters>
                     <div class="flex flex-col gap-4 w-full">
                         <!-- Prodi Filter -->
@@ -140,7 +173,7 @@ const activeFilterChips = computed(() => {
                                 placeholder="Semua Prodi"
                                 searchPlaceholder="Cari Prodi..."
                                 widthClass="w-full h-10"
-                                @update:model-value="(val) => router.get('/admin/kelas-kuliah', { ...filters, prodi: val === 'all' ? null : String(val) }, { preserveState: true })"
+                                @update:model-value="(val) => updateFilter('prodi', val)"
                             />
                         </div>
 
@@ -153,19 +186,27 @@ const activeFilterChips = computed(() => {
                                 placeholder="Semua Semester"
                                 searchPlaceholder="Cari Semester..."
                                 widthClass="w-full h-10"
-                                @update:model-value="(val) => router.get('/admin/kelas-kuliah', { ...filters, semester: val === 'all' ? null : String(val) }, { preserveState: true })"
+                                @update:model-value="(val) => updateFilter('semester', val)"
                             />
                         </div>
                     </div>
                 </template>
                 
                 <template #cell-dosen_pengajar="{ value }">
-                    <div v-if="value && value.length > 0" class="flex flex-col gap-1">
-                        <span v-for="dosen in value" :key="dosen.id" class="text-sm">
+                    <div v-if="value && value.length > 0" class="flex flex-col gap-1 max-w-64">
+                        <span
+                            v-for="dosen in value"
+                            :key="dosen.id"
+                            class="inline-flex items-center px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs leading-snug border border-slate-200 w-fit"
+                        >
                             {{ dosen.nama }}
                         </span>
                     </div>
-                    <span v-else class="text-slate-400 italic">Belum ada dosen</span>
+                    <span v-else class="text-slate-400 italic text-xs">Belum ada dosen</span>
+                </template>
+
+                <template #cell-id_semester="{ row }">
+                    <span class="text-xs font-medium text-slate-700 whitespace-nowrap">{{ row.semester || '-' }}</span>
                 </template>
 
                 <template #cell-sks="{ value }">

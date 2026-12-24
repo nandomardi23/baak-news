@@ -17,25 +17,52 @@ class KelasKuliahController extends Controller
 
     public function index(Request $request): Response
     {
-        $query = $this->buildIndexQuery($request);
-        $allowedSorts = ['nama_kelas_kuliah', 'kode_mata_kuliah', 'nama_mata_kuliah', 'sks', 'created_at'];
+        $activeSemester = TahunAkademik::current();
 
-        $kelasKuliah = $this->dataTableQuery($query, $request, $allowedSorts, 'created_at', 'desc')
+        if ($request->has('semester')) {
+            $semesterParam = $request->input('semester');
+            $selectedSemester = ($semesterParam === null || $semesterParam === '' || $semesterParam === 'all')
+                ? 'all'
+                : (string) $semesterParam;
+        } else {
+            $selectedSemester = $activeSemester ? (string) $activeSemester->id : 'all';
+        }
+
+        $query = $this->buildIndexQuery($request, $selectedSemester);
+        $allowedSorts = ['nama_kelas_kuliah', 'kode_mata_kuliah', 'nama_mata_kuliah', 'sks', 'id_semester', 'created_at'];
+
+        if ($request->filled('sort_field') && in_array($request->input('sort_field'), $allowedSorts, true)) {
+            $sortField = $request->input('sort_field');
+            $sortDirection = $request->input('sort_direction', 'asc') === 'desc' ? 'desc' : 'asc';
+            $query->orderBy($sortField, $sortDirection);
+        } else {
+            $query->orderByDesc('id_semester')
+                ->orderBy('nama_mata_kuliah')
+                ->orderBy('nama_kelas_kuliah');
+        }
+
+        $perPage = (int) $request->input('per_page', 15);
+        $kelasKuliah = $query->paginate($perPage > 0 ? $perPage : 15)
+            ->withQueryString()
             ->through(fn($item) => $this->transformIndexData($item));
 
         return Inertia::render('Admin/KelasKuliah/Index', [
             'kelasKuliah' => $kelasKuliah,
             'prodiList' => ProgramStudi::orderBy('nama_prodi')->pluck('nama_prodi', 'id'),
-            'semesterList' => TahunAkademik::orderBy('id_semester', 'desc')->get(['id', 'nama_semester']),
+            'semesterList' => TahunAkademik::orderBy('id_semester', 'desc')->get(['id', 'nama_semester', 'is_active']),
+            'activeSemesterId' => $activeSemester ? (string) $activeSemester->id : null,
+            'activeSemesterLabel' => $activeSemester?->nama_semester,
             'filters' => [
                 'search' => $request->input('search'),
                 'prodi' => $request->input('prodi'),
-                'semester' => $request->input('semester'),
+                'semester' => $selectedSemester,
+                'sort_field' => $request->input('sort_field'),
+                'sort_direction' => $request->input('sort_direction'),
             ],
         ]);
     }
 
-    private function buildIndexQuery(Request $request)
+    private function buildIndexQuery(Request $request, string $selectedSemester)
     {
         $query = KelasKuliah::with(['programStudi', 'mataKuliah', 'tahunAkademik', 'dosenPengajar'])
             ->withCount('krsDetails as peserta_count');
@@ -44,7 +71,8 @@ class KelasKuliahController extends Controller
             $query->where(function ($q) use ($search) {
                 $q->where('nama_kelas_kuliah', 'like', "%{$search}%")
                     ->orWhere('kode_mata_kuliah', 'like', "%{$search}%")
-                    ->orWhere('nama_mata_kuliah', 'like', "%{$search}%");
+                    ->orWhere('nama_mata_kuliah', 'like', "%{$search}%")
+                    ->orWhereHas('dosenPengajar', fn($dq) => $dq->where('nama', 'like', "%{$search}%"));
             });
         }
 
@@ -52,8 +80,8 @@ class KelasKuliahController extends Controller
             $query->where('program_studi_id', $prodiId);
         }
 
-        if ($semesterId = $request->input('semester')) {
-            $query->where('tahun_akademik_id', $semesterId);
+        if ($selectedSemester !== 'all') {
+            $query->where('tahun_akademik_id', $selectedSemester);
         }
 
         return $query;
