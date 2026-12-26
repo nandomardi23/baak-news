@@ -67,8 +67,8 @@ const allNavGroups = [
             { title: 'Checklist Yudisium', href: '/admin/yudisium/submissions', icon: FileText, permissions: ['view yudisium'] },
             { title: 'Master Syarat Yudisium', href: '/admin/yudisium/requirements', icon: Settings, permissions: ['view yudisium requirements'] },
             { title: 'Batch Kartu Ujian', href: '/admin/mahasiswa/kartu-ujian/batch', icon: IdCard, permissions: ['batch print kartu ujian'] },
-            { title: 'Template Designer', href: '/admin/templates', icon: Palette, permissions: ['manage templates'] },
-            { title: 'Template Dokumen', href: '/admin/dokumen-template', icon: FileDown, permissions: ['view dokumen template', 'manage dokumen template'] },
+            { title: 'Kop Surat PDF', href: '/admin/templates', icon: Palette, permissions: ['manage templates'] },
+            { title: 'Pusat Unduhan', href: '/admin/dokumen-template', icon: FileDown, permissions: ['view dokumen template', 'manage dokumen template'] },
         ],
     },
     {

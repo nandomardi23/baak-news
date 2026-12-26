@@ -5,13 +5,12 @@ defineOptions({ layout: AppLayout });
 const { setBreadcrumbs } = useBreadcrumbs();
 import AppLayout from '@/layouts/AppLayout.vue';
 
-import { Head, useForm, router } from '@inertiajs/vue3';
+import { Head, useForm } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { FileText, Award, GraduationCap, FileCheck, Upload, Trash2, Clock, Replace, Loader2 } from 'lucide-vue-next';
-import Swal from 'sweetalert2';
 
 interface Template {
     id: number;
@@ -31,7 +30,7 @@ const props = defineProps<{
 
 setBreadcrumbs([
     { title: 'Dashboard', href: '/admin' },
-    { title: 'Template Designer', href: '/admin/templates' },
+    { title: 'Kop Surat PDF', href: '/admin/templates' },
 ]);
 
 const categories = [
@@ -69,8 +68,8 @@ const { confirmDelete } = useConfirmDelete();
 const deleteTemplate = (id: number) => {
     confirmDelete({
         url: `/admin/templates/${id}`,
-        entityName: 'Template Dokumen',
-        text: 'Hapus template ini? Dokumen tidak akan bisa dicetak sampai template baru diupload.',
+        entityName: 'Kop Surat PDF',
+        text: 'Hapus template kop surat ini? Dokumen tidak akan bisa dicetak sampai file PDF baru diupload.',
     });
 };
 
@@ -118,12 +117,12 @@ const formatDate = (dateStr: string) => {
 </script>
 
 <template>
-    <Head title="Template Dokumen" />
+    <Head title="Kop Surat PDF" />
 
     <div class="flex h-full flex-1 flex-col gap-6 p-6">
         <div class="flex flex-col gap-2">
-            <h1 class="text-2xl font-bold tracking-tight text-slate-900">Template Dokumen</h1>
-            <p class="text-slate-500">Kelola template PDF untuk berbagai dokumen akademik. Upload file PDF kosong sebagai background.</p>
+            <h1 class="text-2xl font-bold tracking-tight text-slate-900">Kop Surat PDF</h1>
+            <p class="text-slate-500">Kelola file PDF kop surat/background untuk cetak otomatis dokumen akademik resmi.</p>
         </div>
 
         <!-- Table -->

@@ -41,7 +41,7 @@ defineOptions({ layout: AppLayout });
 const { setBreadcrumbs } = useBreadcrumbs();
 setBreadcrumbs([
     { title: 'Dashboard', href: '/admin' },
-    { title: 'Template Dokumen', href: '/admin/dokumen-template' },
+    { title: 'Pusat Unduhan', href: '/admin/dokumen-template' },
 ]);
 
 interface DokumenTemplate {
@@ -56,7 +56,7 @@ interface DokumenTemplate {
     created_at: string;
 }
 
-const props = defineProps<{
+defineProps<{
     templates: any;
 }>();
 
@@ -154,23 +154,23 @@ const submitDelete = () => {
 </script>
 
 <template>
-    <Head title="Template Dokumen" />
+    <Head title="Pusat Unduhan" />
 
     <div class="flex h-full flex-col gap-8 p-6 lg:p-10 w-full">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-                <h1 class="text-2xl font-bold tracking-tight text-slate-900">Template Dokumen</h1>
-                <p class="text-slate-500 mt-1">Kelola template dokumen yang dapat diunduh mahasiswa.</p>
+                <h1 class="text-2xl font-bold tracking-tight text-slate-900">Pusat Unduhan</h1>
+                <p class="text-slate-500 mt-1">Kelola dokumen dan formulir yang dapat diunduh mahasiswa.</p>
             </div>
             <div class="flex items-center gap-2">
                 <Button @click="openCreate" class="gap-2">
                     <Plus class="w-4 h-4" />
-                    Upload Template
+                    Upload Dokumen
                 </Button>
             </div>
         </div>
 
-        <SmartTable :data="templates" :columns="columns" search-placeholder="Cari Template..." title="Daftar Template">
+        <SmartTable :data="templates" :columns="columns" search-placeholder="Cari Dokumen..." title="Daftar Dokumen Unduhan">
             <template #cell-nama="{ row }">
                 <div>
                     <div class="font-medium text-slate-900">{{ row.nama }}</div>
