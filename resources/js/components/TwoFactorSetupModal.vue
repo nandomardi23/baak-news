@@ -96,6 +96,17 @@ const resetModalState = () => {
     code.value = '';
 };
 
+const getOtpError = (
+    formErrors: Record<string, string | Record<string, string> | undefined>,
+): string | undefined => {
+    const bag = formErrors?.confirmTwoFactorAuthentication;
+    if (bag && typeof bag === 'object' && 'code' in bag) {
+        return bag.code;
+    }
+    const direct = formErrors?.code;
+    return typeof direct === 'string' ? direct : undefined;
+};
+
 watch(
     () => isOpen.value,
     async (isOpen) => {
@@ -269,10 +280,7 @@ watch(
                                     </InputOTPGroup>
                                 </InputOTP>
                                 <InputError
-                                    :message="
-                                        errors?.confirmTwoFactorAuthentication
-                                            ?.code
-                                    "
+                                    :message="getOtpError(errors)"
                                 />
                             </div>
 
