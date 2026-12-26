@@ -62,7 +62,7 @@ const allNavGroups = [
     {
         label: 'Surat & Dokumen',
         items: [
-            { title: 'Pengajuan Surat', href: '/admin/surat', icon: FileText, permissions: ['view surat'] },
+            { title: 'Pengajuan Surat Aktif Kuliah', href: '/admin/surat', icon: FileText, permissions: ['view surat'] },
             { title: 'Arsip Surat', href: '/admin/arsip-surat', icon: Archive, permissions: ['view arsip surat'] },
             { title: 'Checklist Yudisium', href: '/admin/yudisium/submissions', icon: FileText, permissions: ['view yudisium'] },
             { title: 'Master Syarat Yudisium', href: '/admin/yudisium/requirements', icon: Settings, permissions: ['view yudisium requirements'] },
