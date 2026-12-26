@@ -197,7 +197,7 @@ const submitDelete = () => {
 
         <!-- Create/Edit Modal -->
         <Dialog :open="isCreateOpen || isEditOpen" @update:open="(val) => { if(!val) { isCreateOpen = false; isEditOpen = false; } }">
-            <DialogContent class="sm:max-w-[500px]">
+            <DialogContent class="sm:max-w-125">
                 <DialogHeader>
                     <DialogTitle>{{ isEditOpen ? 'Edit Template' : 'Upload Template Dokumen' }}</DialogTitle>
                     <DialogDescription>
@@ -239,7 +239,7 @@ const submitDelete = () => {
                                         <span class="font-semibold text-blue-600">Klik untuk upload</span> dokumen
                                     </p>
                                     <div class="flex flex-col items-center" v-else>
-                                        <p class="mb-1 text-sm font-semibold text-blue-700 truncate max-w-[280px]">
+                                        <p class="mb-1 text-sm font-semibold text-blue-700 truncate max-w-70">
                                             {{ form.file.name }}
                                         </p>
                                         <p class="text-xs text-emerald-600 font-medium whitespace-nowrap">File berhasil dipilih</p>
